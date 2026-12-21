@@ -9,6 +9,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { PageId } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
+import { OfflineIndicator } from './OfflineIndicator';
 
 interface LayoutShellProps {
   activePage: PageId;
@@ -110,34 +112,40 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           })}
         </nav>
 
-        <div className="px-5 py-4 border-t border-[#C9A86A]/30 text-xs text-[#E8D8B5]/80">
-          إدارة الدخل المتغير للعمل الحر
+        <div className="px-4 py-4 border-t border-[#C9A86A]/30 space-y-2.5">
+          <PWAInstallButton variant="sidebar" />
+          <p className="text-xs text-[#E8D8B5]/80 text-center">
+            إدارة الدخل المتغير للعمل الحر
+          </p>
         </div>
       </aside>
 
       {/* Mobile Compact Sticky Top Bar (48px) */}
-      <header className="lg:hidden sticky top-0 z-30 h-12 bg-[#0F3D2E] text-[#F9F4EB] border-b border-[#C9A86A]/70 px-4 flex items-center justify-between gap-4">
+      <header className="lg:hidden sticky top-0 z-30 h-12 bg-[#0F3D2E] text-[#F9F4EB] border-b border-[#C9A86A]/70 px-3 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onNavigate('income')}
-          className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0 text-[#F9F4EB]"
+          className="font-display text-base sm:text-lg font-bold tracking-tight whitespace-nowrap shrink-0 text-[#F9F4EB]"
         >
           برنامجي المالي
         </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('alerts')}
-          aria-label="تنبيهات WhatsApp"
-          className={`min-h-[36px] px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-            activePage === 'alerts'
-              ? 'bg-[#C9A86A] text-[#0F3D2E]'
-              : 'border border-[#C9A86A]/65 text-[#F5ECDA] hover:bg-[#17523E]'
-          }`}
-        >
-          <Bell className="w-4 h-4 shrink-0" />
-          <span>التنبيهات</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <PWAInstallButton variant="header" />
+          <button
+            type="button"
+            onClick={() => onNavigate('alerts')}
+            aria-label="تنبيهات WhatsApp"
+            className={`min-h-[36px] px-2.5 rounded-lg flex items-center gap-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              activePage === 'alerts'
+                ? 'bg-[#C9A86A] text-[#0F3D2E]'
+                : 'border border-[#C9A86A]/65 text-[#F5ECDA] hover:bg-[#17523E]'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5 shrink-0" />
+            <span>التنبيهات</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Content Area with Thin Gold Frame on Every Page */}
@@ -192,6 +200,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           </button>
         </div>
       )}
+      <OfflineIndicator />
     </div>
   );
 };

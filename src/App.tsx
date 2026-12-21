@@ -53,6 +53,15 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    const handleOfflineReady = () => {
+      notify('التطبيق جاهز للعمل بدون انترنت');
+    };
+    window.addEventListener('pwa-offline-ready', handleOfflineReady);
+    return () =>
+      window.removeEventListener('pwa-offline-ready', handleOfflineReady);
+  }, [notify]);
+
   const handleNavigate = (page: PageId) => {
     setActivePage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });

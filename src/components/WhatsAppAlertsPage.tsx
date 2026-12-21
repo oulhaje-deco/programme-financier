@@ -1,14 +1,18 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Download,
   ExternalLink,
   MessageCircle,
+  RefreshCw,
   Save,
   Trash2,
   Upload,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
   AppData,
   WhatsAppAlertSettings,
@@ -18,6 +22,7 @@ import {
   buildWhatsAppHref,
 } from '../utils/finance';
 import { exportBackupJson, parseBackupJson } from '../utils/storage';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface WhatsAppAlertsPageProps {
   data: AppData;
@@ -39,7 +44,36 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
   const [phoneInput, setPhoneInput] = useState(data.whatsapp.phoneNumber);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [swActive, setSwActive] = useState<boolean>(false);
+  const isOnline = useOnlineStatus();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => setSwActive(regs.length > 0))
+      .catch(() => setSwActive(false));
+  }, []);
+
+  const handleRefreshOfflineCache = async () => {
+    if (!('serviceWorker' in navigator)) {
+      onNotify('هاد المتصفح ما كيدعمش Service Worker');
+      return;
+    }
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.update()));
+      setSwActive(regs.length > 0);
+      onNotify(
+        regs.length > 0
+          ? 'تم تحديث الكاش للعمل بدون انترنت'
+          : 'سيتم تفعيل الوضع بدون انترنت تلقائياً',
+      );
+    } catch {
+      onNotify('تعذر تحديث الكاش دابا');
+    }
+  };
 
   const previews = useMemo(
     () => buildAllWhatsAppPreviews(data.incomes, data.expenses, data.challenges),
@@ -229,7 +263,33 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
           </p>
         </div>
 
+        <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/45 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-[#0F3D2E] font-semibold">
+            {isOnline ? (
+              <Wifi className="w-4 h-4 text-[#156E4B] shrink-0" />
+            ) : (
+              <WifiOff className="w-4 h-4 text-[#9E7B3B] shrink-0" />
+            )}
+            <span>
+              {isOnline ? 'متصل بالانترنت' : 'وضع بدون انترنت (Offline)'} ·{' '}
+              {swActive
+                ? 'التطبيق مخزن للعمل بدون انترنت'
+                : 'جاري تجهيز التخزين للعمل بدون انترنت'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleRefreshOfflineCache}
+            className="min-h-[34px] px-3 rounded-lg border border-[#C9A86A]/70 text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/60 transition-colors whitespace-nowrap"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>تحديث الكاش</span>
+          </button>
+        </div>
+
         <div className="flex flex-wrap items-center gap-3">
+          <PWAInstallButton variant="card" />
+
           <button
             type="button"
             onClick={() => {
