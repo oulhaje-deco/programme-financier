@@ -1,0 +1,310 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AppData,
+  EMPTY_APP_DATA,
+  ExpenseEntry,
+  IncomeEntry,
+  PageId,
+  SavingsChallenge,
+  WhatsAppAlertSettings,
+} from './types';
+import {
+  addDaysToISO,
+  generateChallengeSquares,
+  getCurrentMonthKey,
+  getTodayISO,
+} from './utils/finance';
+import {
+  createSampleFreelanceData,
+  loadAppData,
+  saveAppData,
+} from './utils/storage';
+import { LayoutShell } from './components/LayoutShell';
+import { IncomePage } from './components/IncomePage';
+import { SplitPage } from './components/SplitPage';
+import { ExpensesPage } from './components/ExpensesPage';
+import { ReportsPage } from './components/ReportsPage';
+import { RealityPage } from './components/RealityPage';
+import { SavingsPage } from './components/SavingsPage';
+import { ChallengeGridPage } from './components/ChallengeGridPage';
+import { WhatsAppAlertsPage } from './components/WhatsAppAlertsPage';
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export default function App() {
+  const [data, setData] = useState<AppData>(() => loadAppData());
+  const [activePage, setActivePage] = useState<PageId>('income');
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveAppData(data);
+  }, [data]);
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const handleNavigate = (page: PageId) => {
+    setActivePage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAddIncome = (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => {
+    const newEntry: IncomeEntry = {
+      ...entry,
+      id: makeId('inc'),
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      incomes: [newEntry, ...prev.incomes],
+    }));
+    setSelectedMonth(entry.date.slice(0, 7));
+    notify('تم تسجيل الدخل وتقسيمو أوتوماتيك');
+  };
+
+  const handleDeleteIncome = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      incomes: prev.incomes.filter((i) => i.id !== id),
+    }));
+    notify('تم حذف الدخلة');
+  };
+
+  const handleAddExpense = (entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => {
+    const newEntry: ExpenseEntry = {
+      ...entry,
+      id: makeId('exp'),
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      expenses: [newEntry, ...prev.expenses],
+    }));
+    notify('تم حفظ المصروف ونقص من القسم ديالو أوتوماتيك');
+  };
+
+  const handleDeleteExpense = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      expenses: prev.expenses.filter((e) => e.id !== id),
+    }));
+    notify('تم حذف المصروف');
+  };
+
+  const handleSaveReflection = (monthKey: string, note: string) => {
+    setData((prev) => ({
+      ...prev,
+      reflections: {
+        ...prev.reflections,
+        [monthKey]: {
+          monthKey,
+          improvementNote: note,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    }));
+    notify('تم حفظ خطة الإصلاح للشهر الجاي');
+  };
+
+  const handleCreateChallenge = (input: {
+    name: string;
+    targetAmount: number;
+    durationDays: number;
+    startDate: string;
+  }) => {
+    const newChallenge: SavingsChallenge = {
+      id: makeId('ch'),
+      name: input.name,
+      targetAmount: input.targetAmount,
+      durationDays: input.durationDays,
+      startDate: input.startDate,
+      endDate: addDaysToISO(input.startDate, input.durationDays),
+      squares: generateChallengeSquares(input.targetAmount, Date.now()),
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      challenges: [newChallenge, ...prev.challenges],
+      activeChallengeId: newChallenge.id,
+    }));
+    handleNavigate('challenge');
+    notify(`تم إنشاء ${newChallenge.name} بـ 100 مربع`);
+  };
+
+  const handleOpenChallenge = (challengeId: string) => {
+    setData((prev) => ({ ...prev, activeChallengeId: challengeId }));
+    handleNavigate('challenge');
+  };
+
+  const handleToggleSquare = (challengeId: string, squareIndex: number) => {
+    const today = getTodayISO();
+    const target = data.challenges.find((ch) => ch.id === challengeId);
+    const wasCompleted = target ? target.squares.every((s) => s.saved) : false;
+    const willComplete = target
+      ? target.squares.every((s) => (s.index === squareIndex ? !s.saved : s.saved))
+      : false;
+
+    setData((prev) => {
+      const updated = prev.challenges.map((ch) => {
+        if (ch.id !== challengeId) return ch;
+        const squares = ch.squares.map((sq) => {
+          if (sq.index !== squareIndex) return sq;
+          const nextSaved = !sq.saved;
+          return {
+            ...sq,
+            saved: nextSaved,
+            savedDate: nextSaved ? today : undefined,
+          };
+        });
+        return { ...ch, squares };
+      });
+      return { ...prev, challenges: updated };
+    });
+
+    if (target && !wasCompleted && willComplete) {
+      notify(`مبروك! ساليتي ${target.name}`);
+    }
+  };
+
+  const handleDeleteChallenge = (challengeId: string) => {
+    setData((prev) => ({
+      ...prev,
+      challenges: prev.challenges.filter((c) => c.id !== challengeId),
+      activeChallengeId:
+        prev.activeChallengeId === challengeId ? null : prev.activeChallengeId,
+    }));
+    handleNavigate('savings');
+    notify('تم حذف التحدي');
+  };
+
+  const handleUpdateWhatsApp = (whatsapp: WhatsAppAlertSettings) => {
+    setData((prev) => ({ ...prev, whatsapp }));
+  };
+
+  const handleLoadSampleData = () => {
+    const sample = createSampleFreelanceData();
+    setData((prev) => ({
+      ...sample,
+      whatsapp: prev.whatsapp.phoneNumber ? prev.whatsapp : sample.whatsapp,
+    }));
+    setSelectedMonth(getCurrentMonthKey());
+    notify('تم تحميل أمثلة جاهزة لتجربة البرنامج');
+  };
+
+  const handleImportData = (imported: AppData) => {
+    setData(imported);
+    notify('تم استرجاع النسخة الاحتياطية بنجاح');
+  };
+
+  const handleResetAllData = () => {
+    setData(EMPTY_APP_DATA);
+    setActivePage('income');
+    notify('تم مسح جميع البيانات');
+  };
+
+  const activeChallenge =
+    data.challenges.find((c) => c.id === data.activeChallengeId) ??
+    data.challenges[0] ??
+    null;
+
+  return (
+    <LayoutShell
+      activePage={activePage}
+      onNavigate={handleNavigate}
+      toast={toast}
+      onDismissToast={() => setToast(null)}
+    >
+      {activePage === 'income' && (
+        <IncomePage
+          incomes={data.incomes}
+          onAddIncome={handleAddIncome}
+          onDeleteIncome={handleDeleteIncome}
+          onNavigate={handleNavigate}
+          onLoadSampleData={handleLoadSampleData}
+        />
+      )}
+
+      {activePage === 'split' && (
+        <SplitPage
+          incomes={data.incomes}
+          expenses={data.expenses}
+          selectedMonth={selectedMonth}
+          onSelectMonth={setSelectedMonth}
+        />
+      )}
+
+      {activePage === 'expenses' && (
+        <ExpensesPage
+          incomes={data.incomes}
+          expenses={data.expenses}
+          onAddExpense={handleAddExpense}
+          onDeleteExpense={handleDeleteExpense}
+        />
+      )}
+
+      {activePage === 'reports' && (
+        <ReportsPage
+          incomes={data.incomes}
+          expenses={data.expenses}
+          onNavigate={handleNavigate}
+        />
+      )}
+
+      {activePage === 'reality' && (
+        <RealityPage
+          incomes={data.incomes}
+          expenses={data.expenses}
+          reflections={data.reflections}
+          selectedMonth={selectedMonth}
+          onSelectMonth={setSelectedMonth}
+          onSaveReflection={handleSaveReflection}
+        />
+      )}
+
+      {activePage === 'savings' && (
+        <SavingsPage
+          challenges={data.challenges}
+          onCreateChallenge={handleCreateChallenge}
+          onOpenChallenge={handleOpenChallenge}
+        />
+      )}
+
+      {activePage === 'challenge' &&
+        (activeChallenge ? (
+          <ChallengeGridPage
+            challenge={activeChallenge}
+            onToggleSquare={handleToggleSquare}
+            onDeleteChallenge={handleDeleteChallenge}
+            onBack={() => handleNavigate('savings')}
+          />
+        ) : (
+          <SavingsPage
+            challenges={data.challenges}
+            onCreateChallenge={handleCreateChallenge}
+            onOpenChallenge={handleOpenChallenge}
+          />
+        ))}
+
+      {activePage === 'alerts' && (
+        <WhatsAppAlertsPage
+          data={data}
+          onUpdateWhatsApp={handleUpdateWhatsApp}
+          onImportData={handleImportData}
+          onLoadSampleData={handleLoadSampleData}
+          onResetAllData={handleResetAllData}
+          onNotify={notify}
+        />
+      )}
+    </LayoutShell>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "برنامجي المالي",
+  "description": "برنامج إدارة الدخل المتغير للعمل الحر مع تقسيم أوتوماتيكي، تتبع النفقات، التقارير، وتحديات الادخار.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

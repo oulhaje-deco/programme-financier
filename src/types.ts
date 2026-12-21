@@ -1,0 +1,198 @@
+export type PageId =
+  | 'income'
+  | 'split'
+  | 'expenses'
+  | 'reports'
+  | 'reality'
+  | 'savings'
+  | 'challenge'
+  | 'alerts';
+
+export type IncomeSource = 'daily' | 'service' | 'project' | 'other';
+
+export type CategoryId =
+  | 'essentials'
+  | 'savings'
+  | 'emergency'
+  | 'investment'
+  | 'luxuries'
+  | 'charity';
+
+export interface CategoryConfig {
+  id: CategoryId;
+  label: string;
+  ratio: number;
+  percent: number;
+  description: string;
+  barColor: string;
+  textColor: string;
+  softBg: string;
+}
+
+export const CATEGORIES: CategoryConfig[] = [
+  {
+    id: 'essentials',
+    label: 'الأساسيات',
+    ratio: 0.5,
+    percent: 50,
+    description: 'ماكلة، كرا، ماء وضو، نقل، صحة، انترنت',
+    barColor: '#0F3D2E',
+    textColor: '#0F3D2E',
+    softBg: '#E7EFEA',
+  },
+  {
+    id: 'savings',
+    label: 'الادخار',
+    ratio: 0.25,
+    percent: 25,
+    description: 'فلوس المستقبل',
+    barColor: '#C9A86A',
+    textColor: '#8B6B2E',
+    softBg: '#F6EEDF',
+  },
+  {
+    id: 'emergency',
+    label: 'الطوارئ',
+    ratio: 0.1,
+    percent: 10,
+    description: 'فلوس مخبية للضرورة فقط',
+    barColor: '#1E6B52',
+    textColor: '#155440',
+    softBg: '#E5F2ED',
+  },
+  {
+    id: 'investment',
+    label: 'الاستثمار',
+    ratio: 0.05,
+    percent: 5,
+    description: 'تجارة، ذهب، مشروع، بلا ربا',
+    barColor: '#9E7B3B',
+    textColor: '#7C5E28',
+    softBg: '#F3E9D4',
+  },
+  {
+    id: 'luxuries',
+    label: 'الكماليات',
+    ratio: 0.05,
+    percent: 5,
+    description: 'خروج، قهوة، تسوق، ترفيه',
+    barColor: '#7A6852',
+    textColor: '#5F4F3C',
+    softBg: '#EFEAE2',
+  },
+  {
+    id: 'charity',
+    label: 'الصدقة',
+    ratio: 0.05,
+    percent: 5,
+    description: 'صدقة لله',
+    barColor: '#2B5B47',
+    textColor: '#1F4736',
+    softBg: '#E9F1EC',
+  },
+];
+
+export const CATEGORY_MAP: Record<CategoryId, CategoryConfig> = CATEGORIES.reduce(
+  (acc, cat) => {
+    acc[cat.id] = cat;
+    return acc;
+  },
+  {} as Record<CategoryId, CategoryConfig>,
+);
+
+export const INCOME_SOURCES: { id: IncomeSource; label: string }[] = [
+  { id: 'daily', label: 'مياوم' },
+  { id: 'service', label: 'خدمة' },
+  { id: 'project', label: 'مشروع' },
+  { id: 'other', label: 'عمل آخر' },
+];
+
+export const INCOME_SOURCE_LABELS: Record<IncomeSource, string> = {
+  daily: 'مياوم',
+  service: 'خدمة',
+  project: 'مشروع',
+  other: 'عمل آخر',
+};
+
+export interface IncomeEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  amount: number;
+  source: IncomeSource;
+  note: string;
+  createdAt: string;
+}
+
+export interface ExpenseEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  amount: number;
+  category: CategoryId;
+  note: string;
+  createdAt: string;
+}
+
+export interface ChallengeSquare {
+  index: number;
+  amount: number;
+  saved: boolean;
+  savedDate?: string; // YYYY-MM-DD
+}
+
+export interface SavingsChallenge {
+  id: string;
+  name: string;
+  targetAmount: number;
+  durationDays: number;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  squares: ChallengeSquare[];
+  createdAt: string;
+}
+
+export interface MonthlyReflection {
+  monthKey: string; // YYYY-MM
+  improvementNote: string;
+  updatedAt: string;
+}
+
+export interface WhatsAppAlertSettings {
+  phoneNumber: string;
+  dailyEnabled: boolean;
+  weeklyEnabled: boolean;
+  monthlyEnabled: boolean;
+  yearlyEnabled: boolean;
+  challengeEnabled: boolean;
+  ratioEnabled: boolean;
+  variableIncomeEnabled: boolean;
+}
+
+export interface AppData {
+  incomes: IncomeEntry[];
+  expenses: ExpenseEntry[];
+  challenges: SavingsChallenge[];
+  reflections: Record<string, MonthlyReflection>;
+  whatsapp: WhatsAppAlertSettings;
+  activeChallengeId: string | null;
+}
+
+export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppAlertSettings = {
+  phoneNumber: '',
+  dailyEnabled: true,
+  weeklyEnabled: true,
+  monthlyEnabled: true,
+  yearlyEnabled: true,
+  challengeEnabled: true,
+  ratioEnabled: true,
+  variableIncomeEnabled: true,
+};
+
+export const EMPTY_APP_DATA: AppData = {
+  incomes: [],
+  expenses: [],
+  challenges: [],
+  reflections: {},
+  whatsapp: DEFAULT_WHATSAPP_SETTINGS,
+  activeChallengeId: null,
+};

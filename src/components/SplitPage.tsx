@@ -1,0 +1,328 @@
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, TrendingUp } from 'lucide-react';
+import {
+  CATEGORIES,
+  ExpenseEntry,
+  INCOME_SOURCE_LABELS,
+  IncomeEntry,
+} from '../types';
+import {
+  calculateCategoryBreakdown,
+  formatDateDisplay,
+  formatMoney,
+  formatMonthLabel,
+  getCurrentMonthKey,
+  getMonthKey,
+  getPreviousMonthKey,
+  getVariableIncomeAdvice,
+  round2,
+  sumIncome,
+} from '../utils/finance';
+
+interface SplitPageProps {
+  incomes: IncomeEntry[];
+  expenses: ExpenseEntry[];
+  selectedMonth: string;
+  onSelectMonth: (monthKey: string) => void;
+}
+
+const PRESET_EXAMPLES = [
+  { label: 'دخلة صغيرة (مياوم)', amount: 300 },
+  { label: 'دخلة كبيرة', amount: 1000 },
+  { label: 'شهر هابط', amount: 3000 },
+  { label: 'شهر طالع', amount: 8000 },
+];
+
+export const SplitPage: React.FC<SplitPageProps> = ({
+  incomes,
+  expenses,
+  selectedMonth,
+  onSelectMonth,
+}) => {
+  const [testAmount, setTestAmount] = useState('1000');
+
+  const availableMonths = useMemo(() => {
+    const keys = new Set<string>([getCurrentMonthKey()]);
+    incomes.forEach((i) => keys.add(getMonthKey(i.date)));
+    expenses.forEach((e) => keys.add(getMonthKey(e.date)));
+    return Array.from(keys).sort((a, b) => b.localeCompare(a));
+  }, [incomes, expenses]);
+
+  const monthIncomes = useMemo(
+    () => incomes.filter((i) => getMonthKey(i.date) === selectedMonth),
+    [incomes, selectedMonth],
+  );
+  const monthExpenses = useMemo(
+    () => expenses.filter((e) => getMonthKey(e.date) === selectedMonth),
+    [expenses, selectedMonth],
+  );
+
+  const monthTotal = useMemo(() => sumIncome(monthIncomes), [monthIncomes]);
+  const prevMonthKey = getPreviousMonthKey(selectedMonth);
+  const prevMonthTotal = useMemo(
+    () => sumIncome(incomes.filter((i) => getMonthKey(i.date) === prevMonthKey)),
+    [incomes, prevMonthKey],
+  );
+
+  const breakdown = useMemo(
+    () => calculateCategoryBreakdown(monthTotal, monthExpenses),
+    [monthTotal, monthExpenses],
+  );
+
+  const advice = useMemo(
+    () => getVariableIncomeAdvice(monthTotal, prevMonthTotal),
+    [monthTotal, prevMonthTotal],
+  );
+
+  const calcNum = Number(testAmount);
+  const validCalc = Number.isFinite(calcNum) && calcNum > 0;
+
+  return (
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b gold-divider">
+        <div>
+          <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
+            تقسيم الدخل · النسب الثابتة 100%
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
+            فين غادي يمشي دخلي؟
+          </h1>
+        </div>
+
+        <label className="flex items-center gap-2 text-sm shrink-0">
+          <span className="text-xs font-semibold text-[#5C6B64]">الشهر:</span>
+          <select
+            value={selectedMonth}
+            onChange={(e) => onSelectMonth(e.target.value)}
+            className="min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/70 text-[#0F3D2E] font-semibold focus:outline-none focus:border-[#0F3D2E]"
+          >
+            {availableMonths.map((mk) => (
+              <option key={mk} value={mk}>
+                {formatMonthLabel(mk)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {/* Variable Income Smart Advice */}
+      <section
+        className={`rounded-2xl p-4 sm:p-5 border flex items-start gap-3 ${
+          advice.trend === 'down'
+            ? 'bg-[#FDF4F2] border-[#D98276] text-[#7A2018]'
+            : advice.trend === 'up'
+            ? 'bg-[#EAF4EF] border-[#7AB59C] text-[#0F3D2E]'
+            : 'gold-card text-[#0F3D2E]'
+        }`}
+      >
+        <div className="mt-0.5 shrink-0">
+          {advice.trend === 'down' ? (
+            <AlertTriangle className="w-5 h-5 text-[#B42318]" />
+          ) : (
+            <TrendingUp className="w-5 h-5 text-[#156E4B]" />
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="font-display font-bold text-base">{advice.title}</p>
+          <p className="text-sm mt-0.5 leading-relaxed">{advice.message}</p>
+        </div>
+      </section>
+
+      {/* Monthly Total Bar */}
+      <section className="rounded-2xl p-5 bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p className="text-xs text-[#E8D8B5]">
+            مجموع الدخل الحقيقي لـ {formatMonthLabel(selectedMonth)}
+          </p>
+          <p className="font-display text-3xl font-bold text-[#C9A86A] tabular-nums mt-1">
+            {formatMoney(monthTotal)}
+          </p>
+        </div>
+        <p className="text-xs text-[#F9F4EB]/80 max-w-xs leading-relaxed">
+          كل دخلة كتدخل كتتقسم أوتوماتيك بنفس النسب. وكل مصروف فـ صفحة النفقات كيتنقص من القسم ديالو هنا مباشرة.
+        </p>
+      </section>
+
+      {/* 6 Categories Breakdown Grid */}
+      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {breakdown.map((item) => {
+          const cfg = CATEGORIES.find((c) => c.id === item.id)!;
+          const spentRatio =
+            item.plannedAmount > 0
+              ? Math.min(100, Math.round((item.spentAmount / item.plannedAmount) * 100))
+              : item.spentAmount > 0
+              ? 100
+              : 0;
+          const isOver = item.remainingAmount < 0;
+
+          return (
+            <div key={item.id} className="gold-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+                      {cfg.label}
+                    </h2>
+                    <p className="text-xs text-[#5C6B64] mt-0.5">{cfg.description}</p>
+                  </div>
+                  <span className="font-display text-lg font-bold text-[#9E7B3B] tabular-nums shrink-0">
+                    {cfg.percent}%
+                  </span>
+                </div>
+
+                <div className="mt-4 pt-3 border-t gold-divider space-y-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#5C6B64]">المخصص من الدخل</span>
+                    <span className="font-bold text-[#0F3D2E] tabular-nums">
+                      {formatMoney(item.plannedAmount)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#5C6B64]">اللي تصرف</span>
+                    <span className="font-semibold text-[#132A22] tabular-nums">
+                      {formatMoney(item.spentAmount)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#5C6B64]">{isOver ? 'الزيادة' : 'الباقي'}</span>
+                    <span
+                      className={`font-bold tabular-nums ${
+                        isOver ? 'text-[#B42318]' : 'text-[#156E4B]'
+                      }`}
+                    >
+                      {formatMoney(Math.abs(item.remainingAmount))}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="h-2.5 w-full rounded-full bg-[#EFE2C6] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${spentRatio}%`,
+                      backgroundColor: isOver ? '#B42318' : cfg.barColor,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-[#5C6B64]">
+                  <span>{isOver ? 'فتتي المبلغ المخطط' : 'مستعمل من القسم'}</span>
+                  <span className="tabular-nums font-semibold">{spentRatio}%</span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Interactive Calculator with the 4 Exact Examples */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+              جرّب تقسّم أي مبلغ
+            </h2>
+            <p className="text-xs text-[#5C6B64]">
+              اختر مثال جاهز ولا دخل أي مبلغ بالدرهم
+            </p>
+          </div>
+
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            value={testAmount}
+            onChange={(e) => setTestAmount(e.target.value)}
+            aria-label="مبلغ للتجربة"
+            className="w-full sm:w-44 min-h-[42px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A] text-[#0F3D2E] font-bold tabular-nums focus:outline-none focus:border-[#0F3D2E]"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {PRESET_EXAMPLES.map((ex) => {
+            const active = Number(testAmount) === ex.amount;
+            return (
+              <button
+                key={ex.amount}
+                type="button"
+                onClick={() => setTestAmount(String(ex.amount))}
+                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                    : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/50 hover:bg-[#EFE2C6]/65'
+                }`}
+              >
+                {ex.label}: {ex.amount} درهم
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
+          {CATEGORIES.map((cat) => (
+            <div
+              key={cat.id}
+              className="rounded-xl p-3 bg-[#F9F4EB] border border-[#C9A86A]/35 text-center"
+            >
+              <p className="text-xs text-[#5C6B64] font-medium">
+                {cat.label} ({cat.percent}%)
+              </p>
+              <p className="font-display text-base font-bold text-[#0F3D2E] tabular-nums mt-1">
+                {validCalc ? formatMoney(round2(calcNum * cat.ratio)) : '—'}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Per-Entry Auto-Split Breakdown Table */}
+      {monthIncomes.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+            تفاصيل تقسيم كل دخلة فـ {formatMonthLabel(selectedMonth)}
+          </h2>
+          <div className="gold-card rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs sm:text-sm text-right">
+                <thead className="bg-[#EFE2C6]/45 text-[#0F3D2E] border-b gold-divider">
+                  <tr>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">التاريخ</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">المصدر</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">المبلغ</th>
+                    {CATEGORIES.map((c) => (
+                      <th key={c.id} className="py-3 px-3 font-semibold whitespace-nowrap">
+                        {c.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y gold-divider tabular-nums">
+                  {monthIncomes.map((inc) => (
+                    <tr key={inc.id} className="hover:bg-[#F9F4EB]/70">
+                      <td className="py-2.5 px-3 text-[#5C6B64] whitespace-nowrap">
+                        {formatDateDisplay(inc.date)}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-[#0F3D2E] whitespace-nowrap">
+                        {INCOME_SOURCE_LABELS[inc.source]}
+                      </td>
+                      <td className="py-2.5 px-3 font-bold text-[#0F3D2E] whitespace-nowrap">
+                        {formatMoney(inc.amount)}
+                      </td>
+                      {CATEGORIES.map((c) => (
+                        <td key={c.id} className="py-2.5 px-3 text-[#5C6B64] whitespace-nowrap">
+                          {round2(inc.amount * c.ratio)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,407 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import {
+  CATEGORIES,
+  INCOME_SOURCES,
+  INCOME_SOURCE_LABELS,
+  IncomeEntry,
+  IncomeSource,
+  PageId,
+} from '../types';
+import {
+  formatDateDisplay,
+  formatMoney,
+  formatMonthLabel,
+  getCurrentMonthKey,
+  getMonthKey,
+  getTodayISO,
+  isInCurrentWeek,
+  round2,
+  sumIncome,
+} from '../utils/finance';
+
+interface IncomePageProps {
+  incomes: IncomeEntry[];
+  onAddIncome: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
+  onDeleteIncome: (id: string) => void;
+  onNavigate: (page: PageId) => void;
+  onLoadSampleData: () => void;
+}
+
+export const IncomePage: React.FC<IncomePageProps> = ({
+  incomes,
+  onAddIncome,
+  onDeleteIncome,
+  onNavigate,
+  onLoadSampleData,
+}) => {
+  const today = getTodayISO();
+  const currentMonth = getCurrentMonthKey();
+
+  const [date, setDate] = useState(today);
+  const [amount, setAmount] = useState('');
+  const [source, setSource] = useState<IncomeSource>('daily');
+  const [note, setNote] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<'all' | IncomeSource>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const todayTotal = useMemo(
+    () => sumIncome(incomes.filter((i) => i.date === today)),
+    [incomes, today],
+  );
+  const weekTotal = useMemo(
+    () => sumIncome(incomes.filter((i) => isInCurrentWeek(i.date, today))),
+    [incomes, today],
+  );
+  const monthTotal = useMemo(
+    () => sumIncome(incomes.filter((i) => getMonthKey(i.date) === currentMonth)),
+    [incomes, currentMonth],
+  );
+
+  const numericAmount = Number(amount);
+  const showLiveSplit = Number.isFinite(numericAmount) && numericAmount > 0;
+
+  const filteredIncomes = useMemo(() => {
+    const sorted = [...incomes].sort((a, b) =>
+      b.date === a.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date),
+    );
+    if (sourceFilter === 'all') return sorted;
+    return sorted.filter((i) => i.source === sourceFilter);
+  }, [incomes, sourceFilter]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = Number(amount);
+    if (!Number.isFinite(val) || val <= 0) {
+      setError('عافاك دخل مبلغ صحيح أكبر من صفر');
+      return;
+    }
+    setError(null);
+    onAddIncome({
+      date: date || today,
+      amount: round2(val),
+      source,
+      note: note.trim(),
+    });
+    setAmount('');
+    setNote('');
+  };
+
+  return (
+    <div className="space-y-8">
+      {/* Page Title */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b gold-divider">
+        <div>
+          <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
+            الدخل المتغير · {formatMonthLabel(currentMonth)}
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
+            شحال دخلت اليوم؟
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => onNavigate('split')}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F3D2E] hover:text-[#9E7B3B] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+        >
+          <span>شوف كيفاش كيتقسم</span>
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Totals Strip (Full-Width) */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="gold-card rounded-2xl p-4 sm:p-5">
+          <p className="text-xs text-[#5C6B64] font-medium">دخل اليوم</p>
+          <p className="font-display text-2xl font-bold text-[#0F3D2E] tabular-nums mt-1.5">
+            {formatMoney(todayTotal)}
+          </p>
+          <p className="text-[11px] text-[#5C6B64] mt-1">{formatDateDisplay(today)}</p>
+        </div>
+
+        <div className="gold-card rounded-2xl p-4 sm:p-5">
+          <p className="text-xs text-[#5C6B64] font-medium">دخل هاد السيمانة</p>
+          <p className="font-display text-2xl font-bold text-[#0F3D2E] tabular-nums mt-1.5">
+            {formatMoney(weekTotal)}
+          </p>
+          <p className="text-[11px] text-[#5C6B64] mt-1">من الاثنين حتى الأحد</p>
+        </div>
+
+        <div className="rounded-2xl p-4 sm:p-5 bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]">
+          <p className="text-xs text-[#E8D8B5] font-medium">دخل هاد الشهر</p>
+          <p className="font-display text-2xl font-bold text-[#C9A86A] tabular-nums mt-1.5">
+            {formatMoney(monthTotal)}
+          </p>
+          <p className="text-[11px] text-[#F9F4EB]/80 mt-1">
+            هذا هو اللي كيتقسم، ماشي راتب ثابت
+          </p>
+        </div>
+      </section>
+
+      {/* Main Entry Form + Live Auto-Split Preview */}
+      <section className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-stretch">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-3 gold-card rounded-2xl p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+              سجل دخلة جديدة
+            </h2>
+            <span className="text-xs text-[#5C6B64]">الحساب أوتوماتيك</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
+                شحال دخلات ليا؟ (درهم)
+              </span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="مثال: 300"
+                className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] font-bold text-lg tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+              />
+            </label>
+
+            <label className="block">
+              <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
+                التاريخ
+              </span>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-medium tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+              />
+            </label>
+          </div>
+
+          <div>
+            <span className="block text-xs font-semibold text-[#0F3D2E] mb-2">
+              منين؟
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {INCOME_SOURCES.map((item) => {
+                const active = source === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setSource(item.id)}
+                    className={`min-h-[44px] px-3 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                        : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/45 hover:bg-[#EFE2C6]/60'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="block">
+            <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
+              ملاحظة (اختياري)
+            </span>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="مثلاً: خدمة تصميم، مياوم السبت..."
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 text-[#0F3D2E] text-sm focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+            />
+          </label>
+
+          {error && (
+            <p className="text-sm font-medium text-[#B42318]" role="alert">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            className="w-full min-h-[48px] rounded-xl gold-button flex items-center justify-center gap-2 text-base"
+          >
+            <Plus className="w-5 h-5" />
+            <span>سجل الدخل</span>
+          </button>
+        </form>
+
+        {/* Live Instant Split Preview */}
+        <div className="lg:col-span-2 gold-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#0F3D2E] mb-1">
+              معاينة التقسيم الأوتوماتيكي
+            </h2>
+            <p className="text-xs text-[#5C6B64] mb-4">
+              {showLiveSplit
+                ? `تقسيم مبلغ ${formatMoney(numericAmount)} على النسب الثابتة`
+                : 'كتب المبلغ باش تشوف فين غادي تمشي كل درهم'}
+            </p>
+
+            <div className="divide-y gold-divider">
+              {CATEGORIES.map((cat) => {
+                const value = showLiveSplit ? round2(numericAmount * cat.ratio) : 0;
+                return (
+                  <div
+                    key={cat.id}
+                    className="py-2.5 flex items-center justify-between gap-2 text-sm"
+                  >
+                    <div>
+                      <span className="font-semibold text-[#0F3D2E]">{cat.label}</span>
+                      <span className="text-xs text-[#5C6B64] mr-1.5">{cat.percent}%</span>
+                    </div>
+                    <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
+                      {showLiveSplit ? formatMoney(value) : '—'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="pt-3 mt-2 border-t gold-divider flex items-center justify-between text-xs font-semibold text-[#9E7B3B]">
+            <span>المجموع</span>
+            <span className="tabular-nums">
+              {showLiveSplit ? formatMoney(numericAmount) : '100%'}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Income History Ledger */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-bold text-[#0F3D2E]">
+            سجل الدخل ({filteredIncomes.length})
+          </h2>
+
+          <div className="flex items-center gap-1 p-1 bg-[#EFE2C6]/65 rounded-xl overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => setSourceFilter('all')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                sourceFilter === 'all'
+                  ? 'bg-[#0F3D2E] text-[#F9F4EB]'
+                  : 'text-[#0F3D2E] hover:bg-[#FFFDF9]/70'
+              }`}
+            >
+              الكل
+            </button>
+            {INCOME_SOURCES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSourceFilter(item.id)}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  sourceFilter === item.id
+                    ? 'bg-[#0F3D2E] text-[#F9F4EB]'
+                    : 'text-[#0F3D2E] hover:bg-[#FFFDF9]/70'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {filteredIncomes.length === 0 ? (
+          <div className="gold-card rounded-2xl p-8 text-center space-y-3">
+            <p className="font-display text-lg font-bold text-[#0F3D2E]">
+              مازال ما سجلتي حتى دخلة
+            </p>
+            <p className="text-sm text-[#5C6B64] max-w-md mx-auto">
+              بدا بتسجيل أول مبلغ دخل ليك من الفورم الفوق، أو جرّب البيانات الجاهزة باش تشوف جميع التقارير والتقسيمات خدامة.
+            </p>
+            {incomes.length === 0 && (
+              <button
+                type="button"
+                onClick={onLoadSampleData}
+                className="min-h-[42px] px-5 rounded-xl border border-[#C9A86A] text-sm font-semibold text-[#0F3D2E] hover:bg-[#EFE2C6]/60 transition-colors"
+              >
+                جرّب بأمثلة جاهزة (300 / 1000 / 3000 / 8000)
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="gold-card rounded-2xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-right">
+                <thead className="bg-[#EFE2C6]/45 text-[#0F3D2E] border-b gold-divider">
+                  <tr>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">التاريخ</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">المصدر</th>
+                    <th className="py-3 px-4 font-semibold">ملاحظة</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">المبلغ</th>
+                    <th className="py-3 px-4 font-semibold text-left whitespace-nowrap">حذف</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y gold-divider">
+                  {filteredIncomes.map((item) => (
+                    <tr key={item.id} className="hover:bg-[#F9F4EB]/70 transition-colors">
+                      <td className="py-3 px-4 text-[#5C6B64] tabular-nums whitespace-nowrap">
+                        {formatDateDisplay(item.date)}
+                      </td>
+                      <td className="py-3 px-4 font-semibold text-[#0F3D2E] whitespace-nowrap">
+                        {INCOME_SOURCE_LABELS[item.source]}
+                      </td>
+                      <td className="py-3 px-4 text-[#5C6B64] max-w-[220px] truncate">
+                        {item.note || '—'}
+                      </td>
+                      <td className="py-3 px-4 font-bold text-[#156E4B] tabular-nums whitespace-nowrap">
+                        +{formatMoney(item.amount)}
+                      </td>
+                      <td className="py-3 px-4 text-left whitespace-nowrap">
+                        {confirmDeleteId === item.id ? (
+                          <span className="inline-flex items-center gap-2 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteIncome(item.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="font-bold text-[#B42318] hover:underline"
+                            >
+                              تأكيد
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="text-[#5C6B64] hover:underline"
+                            >
+                              إلغاء
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            aria-label="حذف الدخلة"
+                            className="p-2 text-[#5C6B64] hover:text-[#B42318] transition-colors rounded-lg"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};
