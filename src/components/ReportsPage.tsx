@@ -7,7 +7,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { ExpenseEntry, IncomeEntry, PageId } from '../types';
+import { ExpenseEntry, IncomeEntry, PageId, SplitRatios } from '../types';
 import {
   MOROCCAN_MONTHS,
   calculateCategoryBreakdown,
@@ -28,12 +28,14 @@ import {
 interface ReportsPageProps {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
+  splitRatios: SplitRatios;
   onNavigate: (page: PageId) => void;
 }
 
 export const ReportsPage: React.FC<ReportsPageProps> = ({
   incomes,
   expenses,
+  splitRatios,
   onNavigate,
 }) => {
   const today = getTodayISO();
@@ -91,10 +93,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
   // 3. Monthly
   const breakdown = useMemo(
-    () => calculateCategoryBreakdown(monthIncomeTotal, monthExpenses),
-    [monthIncomeTotal, monthExpenses],
+    () => calculateCategoryBreakdown(monthIncomeTotal, monthExpenses, splitRatios),
+    [monthIncomeTotal, monthExpenses, splitRatios],
   );
-  const monthSavingsPlanned = round2(monthIncomeTotal * 0.25);
+  const monthSavingsPlanned = round2(monthIncomeTotal * (splitRatios.savings / 100));
   const respectedPercent = calculateRespectedPercent(monthIncomeTotal, breakdown);
 
   // 4. Yearly & Monthly Comparison Chart
@@ -110,15 +112,15 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
         name,
         income: round2(inc),
         expenses: round2(exp),
-        savings: round2(inc * 0.25),
-        charity: round2(inc * 0.05),
+        savings: round2(inc * (splitRatios.savings / 100)),
+        charity: round2(inc * (splitRatios.charity / 100)),
       };
     });
 
     const totalIncome = round2(monthly.reduce((s, m) => s + m.income, 0));
     const totalExpenses = round2(monthly.reduce((s, m) => s + m.expenses, 0));
-    const totalSavings = round2(totalIncome * 0.25);
-    const totalCharity = round2(totalIncome * 0.05);
+    const totalSavings = round2(totalIncome * (splitRatios.savings / 100));
+    const totalCharity = round2(totalIncome * (splitRatios.charity / 100));
     const activeMonths = monthly.filter((m) => m.income > 0);
     const avgIncome =
       activeMonths.length > 0 ? totalIncome / activeMonths.length : 0;
@@ -131,7 +133,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       totalCharity,
       avgIncome,
     };
-  }, [incomes, expenses, selectedYear]);
+  }, [incomes, expenses, selectedYear, splitRatios]);
 
   const maxChartVal = Math.max(
     1000,
@@ -148,7 +150,13 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       : 'steady';
 
   const handleExportCSV = () => {
-    const header = ['الشهر', 'الدخل (درهم)', 'الصرف (درهم)', 'الادخار المخطط 25%', 'الصدقة المخططة 5%'];
+    const header = [
+      'الشهر',
+      'الدخل (درهم)',
+      'الصرف (درهم)',
+      `الادخار المخطط ${splitRatios.savings}%`,
+      `الصدقة المخططة ${splitRatios.charity}%`,
+    ];
     const rows = yearlyStats.monthly.map((m) => [
       `${m.name} ${selectedYear}`,
       m.income,
@@ -312,7 +320,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#5C6B64]">مجموع الادخار هاد الشهر (25%)</p>
+            <p className="text-xs text-[#5C6B64]">مجموع الادخار هاد الشهر ({splitRatios.savings}%)</p>
             <p className="font-display text-xl font-bold text-[#9E7B3B] tabular-nums mt-1">
               {formatMoney(monthSavingsPlanned)}
             </p>

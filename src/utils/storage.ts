@@ -1,7 +1,10 @@
 import {
   AppData,
+  CATEGORIES,
+  DEFAULT_SPLIT_RATIOS,
   DEFAULT_WHATSAPP_SETTINGS,
   EMPTY_APP_DATA,
+  SplitRatios,
 } from '../types';
 import {
   addDaysToISO,
@@ -10,6 +13,21 @@ import {
   getPreviousMonthKey,
   getTodayISO,
 } from './finance';
+
+function normalizeSplitRatios(input?: Partial<SplitRatios>): SplitRatios {
+  if (!input || typeof input !== 'object') return { ...DEFAULT_SPLIT_RATIOS };
+  const next = { ...DEFAULT_SPLIT_RATIOS };
+  let sum = 0;
+  for (const cat of CATEGORIES) {
+    const raw = Number(input[cat.id]);
+    if (!Number.isFinite(raw) || raw < 0 || raw > 100) {
+      return { ...DEFAULT_SPLIT_RATIOS };
+    }
+    next[cat.id] = Math.round(raw * 100) / 100;
+    sum += next[cat.id];
+  }
+  return Math.abs(sum - 100) <= 0.01 ? next : { ...DEFAULT_SPLIT_RATIOS };
+}
 
 const STORAGE_KEY = 'barnamaji_mali_v1';
 
@@ -30,6 +48,7 @@ export function loadAppData(): AppData {
         ...DEFAULT_WHATSAPP_SETTINGS,
         ...(parsed.whatsapp ?? {}),
       },
+      splitRatios: normalizeSplitRatios(parsed.splitRatios),
       activeChallengeId: parsed.activeChallengeId ?? null,
     };
   } catch {
@@ -77,6 +96,7 @@ export function parseBackupJson(rawText: string): AppData | null {
         ...DEFAULT_WHATSAPP_SETTINGS,
         ...(parsed.whatsapp ?? {}),
       },
+      splitRatios: normalizeSplitRatios(parsed.splitRatios),
       activeChallengeId: parsed.activeChallengeId ?? null,
     };
   } catch {
@@ -224,6 +244,7 @@ export function createSampleFreelanceData(): AppData {
       },
     },
     whatsapp: DEFAULT_WHATSAPP_SETTINGS,
+    splitRatios: { ...DEFAULT_SPLIT_RATIOS },
     activeChallengeId: 'ch-15000',
   };
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Save, XCircle } from 'lucide-react';
-import { ExpenseEntry, IncomeEntry, MonthlyReflection } from '../types';
+import { ExpenseEntry, IncomeEntry, MonthlyReflection, SplitRatios } from '../types';
 import {
   calculateCategoryBreakdown,
   formatMoney,
@@ -13,6 +13,7 @@ import {
 interface RealityPageProps {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
+  splitRatios: SplitRatios;
   reflections: Record<string, MonthlyReflection>;
   selectedMonth: string;
   onSelectMonth: (monthKey: string) => void;
@@ -22,6 +23,7 @@ interface RealityPageProps {
 export const RealityPage: React.FC<RealityPageProps> = ({
   incomes,
   expenses,
+  splitRatios,
   reflections,
   selectedMonth,
   onSelectMonth,
@@ -52,8 +54,8 @@ export const RealityPage: React.FC<RealityPageProps> = ({
   );
 
   const breakdown = useMemo(
-    () => calculateCategoryBreakdown(monthIncome, monthExpenses),
-    [monthIncome, monthExpenses],
+    () => calculateCategoryBreakdown(monthIncome, monthExpenses, splitRatios),
+    [monthIncome, monthExpenses, splitRatios],
   );
 
   const exceededCategories = breakdown.filter((c) => c.status === 'over');

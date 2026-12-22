@@ -2,9 +2,11 @@ import {
   CATEGORIES,
   CategoryId,
   ChallengeSquare,
+  DEFAULT_SPLIT_RATIOS,
   ExpenseEntry,
   IncomeEntry,
   SavingsChallenge,
+  SplitRatios,
 } from '../types';
 
 export const MOROCCAN_MONTHS = [
@@ -146,9 +148,11 @@ export interface CategorySummary {
 export function calculateCategoryBreakdown(
   monthIncome: number,
   monthExpenses: ExpenseEntry[],
+  splitRatios: SplitRatios = DEFAULT_SPLIT_RATIOS,
 ): CategorySummary[] {
   return CATEGORIES.map((cat) => {
-    const plannedAmount = round2(monthIncome * cat.ratio);
+    const plannedPercent = splitRatios[cat.id] ?? cat.percent;
+    const plannedAmount = round2(monthIncome * (plannedPercent / 100));
     const spentAmount = round2(
       monthExpenses
         .filter((e) => e.category === cat.id)
@@ -176,7 +180,7 @@ export function calculateCategoryBreakdown(
     return {
       id: cat.id,
       label: cat.label,
-      plannedPercent: cat.percent,
+      plannedPercent,
       plannedAmount,
       spentAmount,
       actualPercent,
@@ -397,6 +401,7 @@ export function buildAllWhatsAppPreviews(
   incomes: IncomeEntry[],
   expenses: ExpenseEntry[],
   challenges: SavingsChallenge[],
+  splitRatios: SplitRatios = DEFAULT_SPLIT_RATIOS,
 ) {
   const today = getTodayISO();
   const monthKey = getCurrentMonthKey();
@@ -422,7 +427,7 @@ export function buildAllWhatsAppPreviews(
     incomes.filter((i) => getMonthKey(i.date) === prevMonthKey),
   );
 
-  const breakdown = calculateCategoryBreakdown(monthIncome, monthExpenseList);
+  const breakdown = calculateCategoryBreakdown(monthIncome, monthExpenseList, splitRatios);
   const respectedPercent = calculateRespectedPercent(monthIncome, breakdown);
   const overCategories = breakdown.filter((c) => c.status === 'over');
   const overNames = overCategories.length
@@ -447,8 +452,8 @@ export function buildAllWhatsAppPreviews(
   const yearExpenses = expenses.filter((e) => getYearFromDate(e.date) === currentYear);
   const yearIncomeTotal = sumIncome(yearIncomes);
   const yearExpenseTotal = sumExpenses(yearExpenses);
-  const yearSavingsTotal = round2(yearIncomeTotal * 0.25);
-  const yearCharityTotal = round2(yearIncomeTotal * 0.05);
+  const yearSavingsTotal = round2(yearIncomeTotal * (splitRatios.savings / 100));
+  const yearCharityTotal = round2(yearIncomeTotal * (splitRatios.charity / 100));
 
   const primaryChallenge = challenges[0];
   let challengeMessage = 'مازال ما سجلتي حتى تحدي ادخار. زيد أول تحدي من صفحة الادخار باش يوصلك التنبيه ديالو.';

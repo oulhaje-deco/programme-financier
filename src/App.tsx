@@ -6,6 +6,7 @@ import {
   IncomeEntry,
   PageId,
   SavingsChallenge,
+  SplitRatios,
   WhatsAppAlertSettings,
 } from './types';
 import {
@@ -200,11 +201,17 @@ export default function App() {
     setData((prev) => ({ ...prev, whatsapp }));
   };
 
+  const handleSaveSplitRatios = (splitRatios: SplitRatios) => {
+    setData((prev) => ({ ...prev, splitRatios }));
+    notify('تم حفظ نسب التقسيم الجديدة بنجاح');
+  };
+
   const handleLoadSampleData = () => {
     const sample = createSampleFreelanceData();
     setData((prev) => ({
       ...sample,
       whatsapp: prev.whatsapp.phoneNumber ? prev.whatsapp : sample.whatsapp,
+      splitRatios: prev.splitRatios,
     }));
     setSelectedMonth(getCurrentMonthKey());
     notify('تم تحميل أمثلة جاهزة لتجربة البرنامج');
@@ -236,6 +243,7 @@ export default function App() {
       {activePage === 'income' && (
         <IncomePage
           incomes={data.incomes}
+          splitRatios={data.splitRatios}
           onAddIncome={handleAddIncome}
           onDeleteIncome={handleDeleteIncome}
           onNavigate={handleNavigate}
@@ -247,6 +255,8 @@ export default function App() {
         <SplitPage
           incomes={data.incomes}
           expenses={data.expenses}
+          splitRatios={data.splitRatios}
+          onSaveSplitRatios={handleSaveSplitRatios}
           selectedMonth={selectedMonth}
           onSelectMonth={setSelectedMonth}
         />
@@ -256,6 +266,7 @@ export default function App() {
         <ExpensesPage
           incomes={data.incomes}
           expenses={data.expenses}
+          splitRatios={data.splitRatios}
           onAddExpense={handleAddExpense}
           onDeleteExpense={handleDeleteExpense}
         />
@@ -265,6 +276,7 @@ export default function App() {
         <ReportsPage
           incomes={data.incomes}
           expenses={data.expenses}
+          splitRatios={data.splitRatios}
           onNavigate={handleNavigate}
         />
       )}
@@ -273,6 +285,7 @@ export default function App() {
         <RealityPage
           incomes={data.incomes}
           expenses={data.expenses}
+          splitRatios={data.splitRatios}
           reflections={data.reflections}
           selectedMonth={selectedMonth}
           onSelectMonth={setSelectedMonth}

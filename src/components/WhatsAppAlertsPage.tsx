@@ -76,8 +76,14 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
   };
 
   const previews = useMemo(
-    () => buildAllWhatsAppPreviews(data.incomes, data.expenses, data.challenges),
-    [data.incomes, data.expenses, data.challenges],
+    () =>
+      buildAllWhatsAppPreviews(
+        data.incomes,
+        data.expenses,
+        data.challenges,
+        data.splitRatios,
+      ),
+    [data.incomes, data.expenses, data.challenges, data.splitRatios],
   );
 
   const handleSavePhone = (e: React.FormEvent) => {

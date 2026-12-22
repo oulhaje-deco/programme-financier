@@ -6,6 +6,7 @@ import {
   CategoryId,
   ExpenseEntry,
   IncomeEntry,
+  SplitRatios,
 } from '../types';
 import {
   calculateCategoryBreakdown,
@@ -23,6 +24,7 @@ import {
 interface ExpensesPageProps {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
+  splitRatios: SplitRatios;
   onAddExpense: (entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => void;
   onDeleteExpense: (id: string) => void;
 }
@@ -30,6 +32,7 @@ interface ExpensesPageProps {
 export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   incomes,
   expenses,
+  splitRatios,
   onAddExpense,
   onDeleteExpense,
 }) => {
@@ -55,8 +58,8 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
     [expenses, monthKeyOfDate],
   );
   const breakdown = useMemo(
-    () => calculateCategoryBreakdown(monthIncome, monthExpensesForDate),
-    [monthIncome, monthExpensesForDate],
+    () => calculateCategoryBreakdown(monthIncome, monthExpensesForDate, splitRatios),
+    [monthIncome, monthExpensesForDate, splitRatios],
   );
 
   const selectedCatSummary = breakdown.find((c) => c.id === category)!;
@@ -208,7 +211,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                         : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/45 hover:bg-[#EFE2C6]/60'
                     }`}
                   >
-                    {cat.label} ({cat.percent}%)
+                    {cat.label} ({splitRatios[cat.id]}%)
                   </button>
                 );
               })}

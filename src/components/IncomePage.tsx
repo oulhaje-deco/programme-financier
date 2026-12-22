@@ -7,6 +7,7 @@ import {
   IncomeEntry,
   IncomeSource,
   PageId,
+  SplitRatios,
 } from '../types';
 import {
   formatDateDisplay,
@@ -22,6 +23,7 @@ import {
 
 interface IncomePageProps {
   incomes: IncomeEntry[];
+  splitRatios: SplitRatios;
   onAddIncome: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
   onDeleteIncome: (id: string) => void;
   onNavigate: (page: PageId) => void;
@@ -30,6 +32,7 @@ interface IncomePageProps {
 
 export const IncomePage: React.FC<IncomePageProps> = ({
   incomes,
+  splitRatios,
   onAddIncome,
   onDeleteIncome,
   onNavigate,
@@ -246,13 +249,14 @@ export const IncomePage: React.FC<IncomePageProps> = ({
             </h2>
             <p className="text-xs text-[#5C6B64] mb-4">
               {showLiveSplit
-                ? `تقسيم مبلغ ${formatMoney(numericAmount)} على النسب الثابتة`
+                ? `تقسيم مبلغ ${formatMoney(numericAmount)} على النسب ديالك`
                 : 'كتب المبلغ باش تشوف فين غادي تمشي كل درهم'}
             </p>
 
             <div className="divide-y gold-divider">
               {CATEGORIES.map((cat) => {
-                const value = showLiveSplit ? round2(numericAmount * cat.ratio) : 0;
+                const pct = splitRatios[cat.id];
+                const value = showLiveSplit ? round2(numericAmount * (pct / 100)) : 0;
                 return (
                   <div
                     key={cat.id}
@@ -260,7 +264,7 @@ export const IncomePage: React.FC<IncomePageProps> = ({
                   >
                     <div>
                       <span className="font-semibold text-[#0F3D2E]">{cat.label}</span>
-                      <span className="text-xs text-[#5C6B64] mr-1.5">{cat.percent}%</span>
+                      <span className="text-xs text-[#5C6B64] mr-1.5 tabular-nums">{pct}%</span>
                     </div>
                     <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
                       {showLiveSplit ? formatMoney(value) : '—'}
@@ -271,8 +275,14 @@ export const IncomePage: React.FC<IncomePageProps> = ({
             </div>
           </div>
 
-          <div className="pt-3 mt-2 border-t gold-divider flex items-center justify-between text-xs font-semibold text-[#9E7B3B]">
-            <span>المجموع</span>
+          <div className="pt-3 mt-2 border-t gold-divider flex items-center justify-between gap-2 text-xs font-semibold text-[#9E7B3B]">
+            <button
+              type="button"
+              onClick={() => onNavigate('split')}
+              className="hover:text-[#0F3D2E] underline-offset-2 hover:underline transition-colors"
+            >
+              تعديل النسب
+            </button>
             <span className="tabular-nums">
               {showLiveSplit ? formatMoney(numericAmount) : '100%'}
             </span>

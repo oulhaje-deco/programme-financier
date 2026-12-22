@@ -92,6 +92,17 @@ export const CATEGORIES: CategoryConfig[] = [
   },
 ];
 
+export type SplitRatios = Record<CategoryId, number>;
+
+export const DEFAULT_SPLIT_RATIOS: SplitRatios = {
+  essentials: 50,
+  savings: 25,
+  emergency: 10,
+  investment: 5,
+  luxuries: 5,
+  charity: 5,
+};
+
 export const CATEGORY_MAP: Record<CategoryId, CategoryConfig> = CATEGORIES.reduce(
   (acc, cat) => {
     acc[cat.id] = cat;
@@ -174,6 +185,7 @@ export interface AppData {
   challenges: SavingsChallenge[];
   reflections: Record<string, MonthlyReflection>;
   whatsapp: WhatsAppAlertSettings;
+  splitRatios: SplitRatios;
   activeChallengeId: string | null;
 }
 
@@ -194,5 +206,6 @@ export const EMPTY_APP_DATA: AppData = {
   challenges: [],
   reflections: {},
   whatsapp: DEFAULT_WHATSAPP_SETTINGS,
+  splitRatios: { ...DEFAULT_SPLIT_RATIOS },
   activeChallengeId: null,
 };

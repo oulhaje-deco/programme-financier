@@ -1,10 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, TrendingUp } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  RotateCcw,
+  SlidersHorizontal,
+  TrendingUp,
+  X,
+} from 'lucide-react';
 import {
   CATEGORIES,
+  CategoryId,
+  DEFAULT_SPLIT_RATIOS,
   ExpenseEntry,
   INCOME_SOURCE_LABELS,
   IncomeEntry,
+  SplitRatios,
 } from '../types';
 import {
   calculateCategoryBreakdown,
@@ -22,6 +32,8 @@ import {
 interface SplitPageProps {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
+  splitRatios: SplitRatios;
+  onSaveSplitRatios: (next: SplitRatios) => void;
   selectedMonth: string;
   onSelectMonth: (monthKey: string) => void;
 }
@@ -36,10 +48,43 @@ const PRESET_EXAMPLES = [
 export const SplitPage: React.FC<SplitPageProps> = ({
   incomes,
   expenses,
+  splitRatios,
+  onSaveSplitRatios,
   selectedMonth,
   onSelectMonth,
 }) => {
   const [testAmount, setTestAmount] = useState('1000');
+  const [isEditingRatios, setIsEditingRatios] = useState(false);
+  const [draftRatios, setDraftRatios] = useState<SplitRatios>(splitRatios);
+
+  const openRatioEditor = () => {
+    setDraftRatios({ ...splitRatios });
+    setIsEditingRatios(true);
+  };
+
+  const handleDraftChange = (id: CategoryId, rawValue: string) => {
+    if (rawValue === '') {
+      setDraftRatios((prev) => ({ ...prev, [id]: 0 }));
+      return;
+    }
+    const num = Number(rawValue);
+    if (!Number.isFinite(num)) return;
+    const clamped = Math.max(0, Math.min(100, round2(num)));
+    setDraftRatios((prev) => ({ ...prev, [id]: clamped }));
+  };
+
+  const draftTotal = round2(
+    CATEGORIES.reduce((sum, cat) => sum + (Number(draftRatios[cat.id]) || 0), 0),
+  );
+  const draftDiff = round2(100 - draftTotal);
+  const isDraftValid = Math.abs(draftDiff) <= 0.01;
+
+  const handleSaveRatios = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isDraftValid) return;
+    onSaveSplitRatios({ ...draftRatios });
+    setIsEditingRatios(false);
+  };
 
   const availableMonths = useMemo(() => {
     const keys = new Set<string>([getCurrentMonthKey()]);
@@ -65,8 +110,8 @@ export const SplitPage: React.FC<SplitPageProps> = ({
   );
 
   const breakdown = useMemo(
-    () => calculateCategoryBreakdown(monthTotal, monthExpenses),
-    [monthTotal, monthExpenses],
+    () => calculateCategoryBreakdown(monthTotal, monthExpenses, splitRatios),
+    [monthTotal, monthExpenses, splitRatios],
   );
 
   const advice = useMemo(
@@ -83,28 +128,147 @@ export const SplitPage: React.FC<SplitPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b gold-divider">
         <div>
           <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
-            تقسيم الدخل · النسب الثابتة 100%
+            تقسيم الدخل · النسب القابلة للتعديل (100%)
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
             فين غادي يمشي دخلي؟
           </h1>
         </div>
 
-        <label className="flex items-center gap-2 text-sm shrink-0">
-          <span className="text-xs font-semibold text-[#5C6B64]">الشهر:</span>
-          <select
-            value={selectedMonth}
-            onChange={(e) => onSelectMonth(e.target.value)}
-            className="min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/70 text-[#0F3D2E] font-semibold focus:outline-none focus:border-[#0F3D2E]"
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => (isEditingRatios ? setIsEditingRatios(false) : openRatioEditor())}
+            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              isEditingRatios
+                ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                : 'border border-[#C9A86A] text-[#0F3D2E] bg-[#FFFDF9] hover:bg-[#EFE2C6]/65'
+            }`}
           >
-            {availableMonths.map((mk) => (
-              <option key={mk} value={mk}>
-                {formatMonthLabel(mk)}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>{isEditingRatios ? 'إغلاق التعديل' : 'تعديل نسب التقسيم'}</span>
+          </button>
+
+          <label className="flex items-center gap-2 text-sm shrink-0">
+            <span className="text-xs font-semibold text-[#5C6B64]">الشهر:</span>
+            <select
+              value={selectedMonth}
+              onChange={(e) => onSelectMonth(e.target.value)}
+              className="min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/70 text-[#0F3D2E] font-semibold focus:outline-none focus:border-[#0F3D2E]"
+            >
+              {availableMonths.map((mk) => (
+                <option key={mk} value={mk}>
+                  {formatMonthLabel(mk)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
+
+      {/* Inline Automatic Split Ratio Editor */}
+      {isEditingRatios && (
+        <form
+          onSubmit={handleSaveRatios}
+          className="gold-card rounded-2xl p-5 sm:p-6 space-y-5 border-[#C9A86A]"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b gold-divider">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+                تعديل نسب التقسيم الأوتوماتيكي
+              </h2>
+              <p className="text-xs text-[#5C6B64] mt-0.5">
+                بدّل النسبة ديال كل قسم كيما يناسب الخدمة ديالك، وخاص المجموع يكون 100% بالضبط.
+              </p>
+            </div>
+            <span
+              className={`font-display text-base font-bold tabular-nums whitespace-nowrap ${
+                isDraftValid ? 'text-[#156E4B]' : 'text-[#B42318]'
+              }`}
+            >
+              المجموع: {draftTotal}%
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {CATEGORIES.map((cat) => (
+              <label
+                key={cat.id}
+                className="rounded-xl p-3.5 bg-[#F9F4EB] border border-[#C9A86A]/45 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <span className="block text-sm font-bold text-[#0F3D2E]">
+                    {cat.label}
+                  </span>
+                  <span className="block text-[11px] text-[#5C6B64] truncate">
+                    {cat.description}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    max="100"
+                    step="any"
+                    value={draftRatios[cat.id]}
+                    onChange={(e) => handleDraftChange(cat.id, e.target.value)}
+                    aria-label={`نسبة ${cat.label}`}
+                    className="w-20 min-h-[42px] px-2.5 rounded-lg bg-[#FFFDF9] border border-[#C9A86A] text-center font-bold text-[#0F3D2E] tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+                  />
+                  <span className="text-sm font-bold text-[#9E7B3B]">%</span>
+                </div>
+              </label>
+            ))}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+            <p
+              className={`text-xs font-semibold ${
+                isDraftValid ? 'text-[#156E4B]' : 'text-[#B42318]'
+              }`}
+              role="status"
+            >
+              {isDraftValid
+                ? 'ممتاز! المجموع كيساوي 100% بالضبط، جاهز للحفظ.'
+                : draftDiff > 0
+                ? `باقي ناقصك ${draftDiff}% باش توصل لـ 100%.`
+                : `زايد ${Math.abs(draftDiff)}% فوق 100%، نقص شوية من شي قسم.`}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setDraftRatios({ ...DEFAULT_SPLIT_RATIOS })}
+                className="min-h-[42px] px-3.5 rounded-xl border border-[#C9A86A]/70 text-xs font-semibold text-[#0F3D2E] inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>النسب الأصلية (50/25/10/5/5/5)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingRatios(false)}
+                className="min-h-[42px] px-3.5 rounded-xl border border-[#C9A86A]/50 text-xs font-semibold text-[#5C6B64] inline-flex items-center gap-1 hover:text-[#0F3D2E] transition-colors whitespace-nowrap"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>إلغاء</span>
+              </button>
+              <button
+                type="submit"
+                disabled={!isDraftValid}
+                className={`min-h-[42px] px-5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  isDraftValid
+                    ? 'gold-button'
+                    : 'bg-[#EFE2C6] text-[#5C6B64]/65 cursor-not-allowed'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                <span>حفظ النسب</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
 
       {/* Variable Income Smart Advice */}
       <section
@@ -167,7 +331,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                     <p className="text-xs text-[#5C6B64] mt-0.5">{cfg.description}</p>
                   </div>
                   <span className="font-display text-lg font-bold text-[#9E7B3B] tabular-nums shrink-0">
-                    {cfg.percent}%
+                    {item.plannedPercent}%
                   </span>
                 </div>
 
@@ -261,19 +425,22 @@ export const SplitPage: React.FC<SplitPageProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
-          {CATEGORIES.map((cat) => (
-            <div
-              key={cat.id}
-              className="rounded-xl p-3 bg-[#F9F4EB] border border-[#C9A86A]/35 text-center"
-            >
-              <p className="text-xs text-[#5C6B64] font-medium">
-                {cat.label} ({cat.percent}%)
-              </p>
-              <p className="font-display text-base font-bold text-[#0F3D2E] tabular-nums mt-1">
-                {validCalc ? formatMoney(round2(calcNum * cat.ratio)) : '—'}
-              </p>
-            </div>
-          ))}
+          {CATEGORIES.map((cat) => {
+            const pct = splitRatios[cat.id];
+            return (
+              <div
+                key={cat.id}
+                className="rounded-xl p-3 bg-[#F9F4EB] border border-[#C9A86A]/35 text-center"
+              >
+                <p className="text-xs text-[#5C6B64] font-medium">
+                  {cat.label} ({pct}%)
+                </p>
+                <p className="font-display text-base font-bold text-[#0F3D2E] tabular-nums mt-1">
+                  {validCalc ? formatMoney(round2(calcNum * (pct / 100))) : '—'}
+                </p>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -312,7 +479,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                       </td>
                       {CATEGORIES.map((c) => (
                         <td key={c.id} className="py-2.5 px-3 text-[#5C6B64] whitespace-nowrap">
-                          {round2(inc.amount * c.ratio)}
+                          {round2(inc.amount * (splitRatios[c.id] / 100))}
                         </td>
                       ))}
                     </tr>
