@@ -38,6 +38,7 @@ export default function App() {
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [activePage, setActivePage] = useState<PageId>('income');
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
+  const [openRatioEditorOnSplit, setOpenRatioEditorOnSplit] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -247,6 +248,10 @@ export default function App() {
           onAddIncome={handleAddIncome}
           onDeleteIncome={handleDeleteIncome}
           onNavigate={handleNavigate}
+          onOpenRatioEditor={() => {
+            setOpenRatioEditorOnSplit(true);
+            handleNavigate('split');
+          }}
           onLoadSampleData={handleLoadSampleData}
         />
       )}
@@ -259,6 +264,8 @@ export default function App() {
           onSaveSplitRatios={handleSaveSplitRatios}
           selectedMonth={selectedMonth}
           onSelectMonth={setSelectedMonth}
+          autoOpenEditor={openRatioEditorOnSplit}
+          onConsumeAutoOpenEditor={() => setOpenRatioEditorOnSplit(false)}
         />
       )}
 

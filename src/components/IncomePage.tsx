@@ -27,6 +27,7 @@ interface IncomePageProps {
   onAddIncome: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
   onDeleteIncome: (id: string) => void;
   onNavigate: (page: PageId) => void;
+  onOpenRatioEditor: () => void;
   onLoadSampleData: () => void;
 }
 
@@ -36,6 +37,7 @@ export const IncomePage: React.FC<IncomePageProps> = ({
   onAddIncome,
   onDeleteIncome,
   onNavigate,
+  onOpenRatioEditor,
   onLoadSampleData,
 }) => {
   const today = getTodayISO();
@@ -242,52 +244,60 @@ export const IncomePage: React.FC<IncomePageProps> = ({
         </form>
 
         {/* Live Instant Split Preview */}
-        <div className="lg:col-span-2 gold-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
-          <div>
-            <h2 className="font-display text-lg font-bold text-[#0F3D2E] mb-1">
-              معاينة التقسيم الأوتوماتيكي
-            </h2>
-            <p className="text-xs text-[#5C6B64] mb-4">
-              {showLiveSplit
-                ? `تقسيم مبلغ ${formatMoney(numericAmount)} على النسب ديالك`
-                : 'كتب المبلغ باش تشوف فين غادي تمشي كل درهم'}
-            </p>
+        {(() => {
+          const previewBaseAmount = showLiveSplit ? numericAmount : monthTotal;
+          const isUsingMonthTotal = !showLiveSplit && monthTotal > 0;
+          return (
+            <div className="lg:col-span-2 gold-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0F3D2E] mb-1">
+                  معاينة التقسيم الأوتوماتيكي
+                </h2>
+                <p className="text-xs text-[#5C6B64] mb-4">
+                  {showLiveSplit
+                    ? `تقسيم مبلغ ${formatMoney(numericAmount)} على النسب ديالك`
+                    : isUsingMonthTotal
+                    ? `تقسيم دخل هاد الشهر (${formatMoney(monthTotal)}) — كتب مبلغ جديد للمعاينة`
+                    : 'كتب المبلغ باش تشوف فين غادي تمشي كل درهم'}
+                </p>
 
-            <div className="divide-y gold-divider">
-              {CATEGORIES.map((cat) => {
-                const pct = splitRatios[cat.id];
-                const value = showLiveSplit ? round2(numericAmount * (pct / 100)) : 0;
-                return (
-                  <div
-                    key={cat.id}
-                    className="py-2.5 flex items-center justify-between gap-2 text-sm"
-                  >
-                    <div>
-                      <span className="font-semibold text-[#0F3D2E]">{cat.label}</span>
-                      <span className="text-xs text-[#5C6B64] mr-1.5 tabular-nums">{pct}%</span>
-                    </div>
-                    <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
-                      {showLiveSplit ? formatMoney(value) : '—'}
-                    </span>
-                  </div>
-                );
-              })}
+                <div className="divide-y gold-divider">
+                  {CATEGORIES.map((cat) => {
+                    const pct = splitRatios[cat.id];
+                    const value = round2(previewBaseAmount * (pct / 100));
+                    return (
+                      <div
+                        key={cat.id}
+                        className="py-2.5 flex items-center justify-between gap-2 text-sm"
+                      >
+                        <div>
+                          <span className="font-semibold text-[#0F3D2E]">{cat.label}</span>
+                          <span className="text-xs text-[#5C6B64] mr-1.5 tabular-nums">{pct}%</span>
+                        </div>
+                        <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
+                          {formatMoney(value)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-3 mt-2 border-t gold-divider flex items-center justify-between gap-2 text-xs font-semibold text-[#9E7B3B]">
+                <button
+                  type="button"
+                  onClick={onOpenRatioEditor}
+                  className="min-h-[36px] hover:text-[#0F3D2E] underline-offset-2 hover:underline transition-colors"
+                >
+                  تعديل النسب
+                </button>
+                <span className="tabular-nums">
+                  {previewBaseAmount > 0 ? formatMoney(previewBaseAmount) : '100%'}
+                </span>
+              </div>
             </div>
-          </div>
-
-          <div className="pt-3 mt-2 border-t gold-divider flex items-center justify-between gap-2 text-xs font-semibold text-[#9E7B3B]">
-            <button
-              type="button"
-              onClick={() => onNavigate('split')}
-              className="hover:text-[#0F3D2E] underline-offset-2 hover:underline transition-colors"
-            >
-              تعديل النسب
-            </button>
-            <span className="tabular-nums">
-              {showLiveSplit ? formatMoney(numericAmount) : '100%'}
-            </span>
-          </div>
-        </div>
+          );
+        })()}
       </section>
 
       {/* Income History Ledger */}

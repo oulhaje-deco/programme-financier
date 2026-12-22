@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -36,6 +36,8 @@ interface SplitPageProps {
   onSaveSplitRatios: (next: SplitRatios) => void;
   selectedMonth: string;
   onSelectMonth: (monthKey: string) => void;
+  autoOpenEditor?: boolean;
+  onConsumeAutoOpenEditor?: () => void;
 }
 
 const PRESET_EXAMPLES = [
@@ -52,10 +54,20 @@ export const SplitPage: React.FC<SplitPageProps> = ({
   onSaveSplitRatios,
   selectedMonth,
   onSelectMonth,
+  autoOpenEditor = false,
+  onConsumeAutoOpenEditor,
 }) => {
   const [testAmount, setTestAmount] = useState('1000');
-  const [isEditingRatios, setIsEditingRatios] = useState(false);
+  const [isEditingRatios, setIsEditingRatios] = useState(autoOpenEditor);
   const [draftRatios, setDraftRatios] = useState<SplitRatios>(splitRatios);
+
+  useEffect(() => {
+    if (autoOpenEditor) {
+      setDraftRatios({ ...splitRatios });
+      setIsEditingRatios(true);
+      onConsumeAutoOpenEditor?.();
+    }
+  }, [autoOpenEditor, splitRatios, onConsumeAutoOpenEditor]);
 
   const openRatioEditor = () => {
     setDraftRatios({ ...splitRatios });
