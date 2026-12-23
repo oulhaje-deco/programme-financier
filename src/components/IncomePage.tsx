@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import {
   CATEGORIES,
@@ -21,6 +21,12 @@ import {
   round2,
   sumIncome,
 } from '../utils/finance';
+import {
+  IncomePreviewMode,
+  loadSplitPreviewPref,
+  parseLocalizedAmount,
+  saveSplitPreviewPref,
+} from '../utils/splitPreviewPref';
 
 interface IncomePageProps {
   incomes: IncomeEntry[];
@@ -54,6 +60,19 @@ export const IncomePage: React.FC<IncomePageProps> = ({
   const [sourceFilter, setSourceFilter] = useState<'all' | IncomeSource>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [initialSplitPref] = useState(() => loadSplitPreviewPref());
+  const [previewMode, setPreviewMode] = useState<IncomePreviewMode>(
+    initialSplitPref.mode === 'partial' ? 'custom' : initialSplitPref.incomeMode,
+  );
+  const [customPreviewAmount, setCustomPreviewAmount] = useState(initialSplitPref.amount);
+
+  useEffect(() => {
+    saveSplitPreviewPref({
+      mode: previewMode === 'custom' ? 'partial' : 'all',
+      amount: customPreviewAmount,
+      incomeMode: previewMode,
+    });
+  }, [previewMode, customPreviewAmount]);
 
   const walletMap = useMemo(
     () =>
@@ -81,8 +100,7 @@ export const IncomePage: React.FC<IncomePageProps> = ({
     [incomes, currentMonth],
   );
 
-  const numericAmount = Number(amount);
-  const showLiveSplit = Number.isFinite(numericAmount) && numericAmount > 0;
+  const allTotal = useMemo(() => sumIncome(incomes), [incomes]);
 
   const filteredIncomes = useMemo(() => {
     const sorted = [...incomes].sort((a, b) =>
@@ -292,21 +310,88 @@ export const IncomePage: React.FC<IncomePageProps> = ({
 
         {/* Live Instant Split Preview */}
         {(() => {
-          const previewBaseAmount = showLiveSplit ? numericAmount : monthTotal;
-          const isUsingMonthTotal = !showLiveSplit && monthTotal > 0;
+          const customVal = parseLocalizedAmount(customPreviewAmount);
+
+          const previewBaseAmount =
+            previewMode === 'all'
+              ? allTotal
+              : previewMode === 'month'
+              ? monthTotal
+              : previewMode === 'week'
+              ? weekTotal
+              : customVal;
+
+          const remainder = round2(allTotal - customVal);
+          const exceedsTotal = previewMode === 'custom' && customVal > allTotal;
+
+          const previewModes: Array<{
+            id: IncomePreviewMode;
+            label: string;
+          }> = [
+            { id: 'all', label: 'الكل' },
+            { id: 'month', label: 'هاد الشهر' },
+            { id: 'week', label: 'هاد السيمانة' },
+            { id: 'custom', label: 'مبلغ محدد' },
+          ];
+
+          const subtitle =
+            previewMode === 'all'
+              ? `تقسيم مجموع جميع المداخيل (${formatMoney(allTotal)})`
+              : previewMode === 'month'
+              ? `تقسيم مداخيل هاد الشهر (${formatMoney(monthTotal)})`
+              : previewMode === 'week'
+              ? `تقسيم مداخيل هاد السيمانة (${formatMoney(weekTotal)})`
+              : customVal > 0
+              ? `تقسيم المبلغ المختار (${formatMoney(customVal)}) على النسب ديالك`
+              : 'كتب المبلغ باش تشوف فين غادي تمشي كل درهم';
+
           return (
             <div className="lg:col-span-2 gold-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
               <div>
-                <h2 className="font-display text-lg font-bold text-[#0F3D2E] mb-1">
+                <h2 className="font-display text-lg font-bold text-[#0F3D2E] mb-2.5">
                   معاينة التقسيم الأوتوماتيكي
                 </h2>
-                <p className="text-xs text-[#5C6B64] mb-4">
-                  {showLiveSplit
-                    ? `تقسيم مبلغ ${formatMoney(numericAmount)} على النسب ديالك`
-                    : isUsingMonthTotal
-                    ? `تقسيم دخل هاد الشهر (${formatMoney(monthTotal)}) — كتب مبلغ جديد للمعاينة`
-                    : 'كتب المبلغ باش تشوف فين غادي تمشي كل درهم'}
-                </p>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-3">
+                  {previewModes.map((mode) => {
+                    const active = previewMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setPreviewMode(mode.id)}
+                        className={`min-h-[34px] px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                            : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/45 hover:bg-[#EFE2C6]/60'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {previewMode === 'custom' && (
+                  <div className="mb-3">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={customPreviewAmount}
+                      onChange={(e) => setCustomPreviewAmount(e.target.value)}
+                      placeholder="مثلاً: 4000"
+                      aria-label="المبلغ المحدد للتقسيم"
+                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] font-bold text-sm tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <p className="text-xs text-[#5C6B64]">{subtitle}</p>
+                  <span className="text-xs font-bold text-[#0F3D2E] bg-[#EFE2C6]/75 border border-[#C9A86A]/65 rounded-lg px-2.5 py-1 tabular-nums whitespace-nowrap">
+                    التقسيم على: {formatMoney(previewBaseAmount)}
+                  </span>
+                </div>
 
                 <div className="divide-y gold-divider">
                   {CATEGORIES.map((cat) => {
@@ -328,6 +413,20 @@ export const IncomePage: React.FC<IncomePageProps> = ({
                     );
                   })}
                 </div>
+
+                {previewMode === 'custom' && (
+                  <div
+                    className={`mt-3 px-3 py-2 rounded-xl border text-[11px] font-semibold tabular-nums ${
+                      exceedsTotal
+                        ? 'bg-[#B42318]/10 border-[#B42318]/30 text-[#B42318]'
+                        : 'bg-[#F9F4EB] border-[#C9A86A]/45 text-[#0F3D2E]'
+                    }`}
+                  >
+                    {exceedsTotal
+                      ? `المبلغ المختار: ${formatMoney(customVal)} / كبر من مجموع المداخيل بـ ${formatMoney(round2(customVal - allTotal))}`
+                      : `المبلغ المختار: ${formatMoney(customVal)} / الباقي بلا تقسيم: ${formatMoney(remainder)}`}
+                  </div>
+                )}
               </div>
 
               <div className="pt-3 mt-2 border-t gold-divider flex items-center justify-between gap-2 text-xs font-semibold text-[#9E7B3B]">

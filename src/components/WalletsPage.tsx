@@ -26,6 +26,12 @@ import {
   getTodayISO,
   round2,
 } from '../utils/finance';
+import {
+  SplitPreviewPref,
+  loadSplitPreviewPref,
+  parseLocalizedAmount,
+  saveSplitPreviewPref,
+} from '../utils/splitPreviewPref';
 
 interface WalletsPageProps {
   wallets: WalletAccount[];
@@ -44,22 +50,6 @@ interface WalletsPageProps {
     note: string;
   }) => void;
   onDeleteTransfer: (id: string) => void;
-}
-
-const WALLET_SPLIT_PREF_KEY = 'barnamaji_mali_wallet_split_v1';
-
-function loadWalletSplitPref(): { mode: 'all' | 'partial'; amount: string } {
-  try {
-    const raw = window.localStorage.getItem(WALLET_SPLIT_PREF_KEY);
-    if (!raw) return { mode: 'all', amount: '' };
-    const parsed = JSON.parse(raw) as { mode?: string; amount?: string };
-    return {
-      mode: parsed.mode === 'partial' ? 'partial' : 'all',
-      amount: typeof parsed.amount === 'string' ? parsed.amount : '',
-    };
-  } catch {
-    return { mode: 'all', amount: '' };
-  }
 }
 
 function getWalletIcon(id: string) {
@@ -83,18 +73,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
   const today = getTodayISO();
 
   // Auto-split target selector state
-  const [splitPref, setSplitPref] = useState<{ mode: 'all' | 'partial'; amount: string }>(() =>
-    loadWalletSplitPref(),
+  const [splitPref, setSplitPref] = useState<SplitPreviewPref>(() =>
+    loadSplitPreviewPref(),
   );
   const splitMode = splitPref.mode;
   const partialAmountInput = splitPref.amount;
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(WALLET_SPLIT_PREF_KEY, JSON.stringify(splitPref));
-    } catch {
-      // Ignore storage errors gracefully
-    }
+    saveSplitPreviewPref(splitPref);
   }, [splitPref]);
 
   // Add wallet panel state
@@ -177,11 +163,9 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
   // Auto-split calculation strictly on the chosen amount (all vs partial)
   const availableTotal = Math.max(0, summary.totalBalance);
-  const parsedPartial =
-    partialAmountInput.trim() === '' ? 0 : Number(partialAmountInput);
-  const hasValidPartial = Number.isFinite(parsedPartial) && parsedPartial > 0;
-  const effectiveSplitAmount =
-    splitMode === 'all' ? availableTotal : hasValidPartial ? round2(parsedPartial) : 0;
+  const parsedPartial = parseLocalizedAmount(partialAmountInput);
+  const hasValidPartial = parsedPartial > 0;
+  const effectiveSplitAmount = splitMode === 'all' ? availableTotal : parsedPartial;
   const unallocatedAmount =
     splitMode === 'partial' ? round2(availableTotal - effectiveSplitAmount) : 0;
   const isPartialOverTotal =
@@ -395,7 +379,13 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => setSplitPref((prev) => ({ ...prev, mode: 'all' }))}
+            onClick={() =>
+              setSplitPref((prev) => ({
+                ...prev,
+                mode: 'all',
+                incomeMode: 'all',
+              }))
+            }
             className={`min-h-[56px] px-4 py-3 rounded-xl border text-right transition-colors ${
               splitMode === 'all'
                 ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
@@ -414,7 +404,13 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
           <button
             type="button"
-            onClick={() => setSplitPref((prev) => ({ ...prev, mode: 'partial' }))}
+            onClick={() =>
+              setSplitPref((prev) => ({
+                ...prev,
+                mode: 'partial',
+                incomeMode: 'custom',
+              }))
+            }
             className={`min-h-[56px] px-4 py-3 rounded-xl border text-right transition-colors ${
               splitMode === 'partial'
                 ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
@@ -440,13 +436,16 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                 شحال بغيتي تقسم؟ (درهم)
               </span>
               <input
-                type="number"
+                type="text"
                 inputMode="decimal"
-                step="any"
-                min="0"
                 value={partialAmountInput}
                 onChange={(e) =>
-                  setSplitPref((prev) => ({ ...prev, amount: e.target.value }))
+                  setSplitPref((prev) => ({
+                    ...prev,
+                    mode: 'partial',
+                    incomeMode: 'custom',
+                    amount: e.target.value,
+                  }))
                 }
                 placeholder="مثلاً: 3000 ولا 4000"
                 className="w-full min-h-[48px] px-4 rounded-xl bg-[#FFFDF9] border border-[#C9A86A] text-[#0F3D2E] font-bold text-xl tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
@@ -478,8 +477,8 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
             <h3 className="font-display text-base font-bold text-[#0F3D2E]">
               معاينة التقسيم الأوتوماتيكي
             </h3>
-            <span className="text-xs font-semibold text-[#9E7B3B] tabular-nums">
-              على مبلغ: {formatMoney(effectiveSplitAmount)}
+            <span className="text-xs font-bold text-[#0F3D2E] bg-[#EFE2C6]/75 border border-[#C9A86A]/65 rounded-lg px-2.5 py-1 tabular-nums">
+              التقسيم على: {formatMoney(effectiveSplitAmount)}
             </span>
           </div>
 
