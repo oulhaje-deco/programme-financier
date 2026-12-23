@@ -11,10 +11,12 @@ import {
 } from './types';
 import {
   addDaysToISO,
+  buildAllWhatsAppPreviews,
   generateChallengeSquares,
   getCurrentMonthKey,
   getTodayISO,
 } from './utils/finance';
+import { syncWhatsAppSchedule } from './utils/whatsappApi';
 import {
   createSampleFreelanceData,
   loadAppData,
@@ -63,6 +65,28 @@ export default function App() {
     return () =>
       window.removeEventListener('pwa-offline-ready', handleOfflineReady);
   }, [notify]);
+
+  // Silently sync selected WhatsApp alerts to backend scheduler when online
+  useEffect(() => {
+    if (!data.whatsapp.phoneNumber.trim()) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const timer = window.setTimeout(() => {
+      const previews = buildAllWhatsAppPreviews(
+        data.incomes,
+        data.expenses,
+        data.challenges,
+        data.splitRatios,
+      );
+      void syncWhatsAppSchedule({
+        phoneNumber: data.whatsapp.phoneNumber,
+        settings: data.whatsapp,
+        previews,
+      });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [data.incomes, data.expenses, data.challenges, data.splitRatios, data.whatsapp]);
 
   const handleNavigate = (page: PageId) => {
     setActivePage(page);
