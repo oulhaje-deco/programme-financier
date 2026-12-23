@@ -1,0 +1,847 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bell,
+  Clock,
+  Download,
+  Eye,
+  EyeOff,
+  Fingerprint,
+  Globe,
+  Info,
+  Lock,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { AppData, AppSettings, CurrencyCode } from '../types';
+import {
+  APP_VERSION,
+  LANGUAGE_OPTIONS,
+  TRANSLATIONS,
+  getLanguageDir,
+} from '../utils/i18n';
+import {
+  enrollBiometric,
+  generateSalt,
+  hashPin,
+  isBiometricSupported,
+} from '../utils/security';
+import { exportBackupJson, parseBackupJson } from '../utils/storage';
+
+interface SettingsPageProps {
+  data: AppData;
+  onUpdateSettings: (updater: (prev: AppSettings) => AppSettings) => void;
+  onImportData: (imported: AppData) => void;
+  onResetAllData: () => void;
+  onBack: () => void;
+  onLockNow: () => void;
+  onNotify: (msg: string) => void;
+}
+
+function formatDateTime(iso: string, lang: string): string {
+  try {
+    const locale =
+      lang === 'ar-ma' || lang === 'ar'
+        ? 'ar-MA'
+        : lang === 'fr'
+        ? 'fr-FR'
+        : lang === 'es'
+        ? 'es-ES'
+        : 'en-US';
+    return new Intl.DateTimeFormat(locale, {
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 16).replace('T', ' ');
+  }
+}
+
+export const SettingsPage: React.FC<SettingsPageProps> = ({
+  data,
+  onUpdateSettings,
+  onImportData,
+  onResetAllData,
+  onBack,
+  onLockNow,
+  onNotify,
+}) => {
+  const { settings } = data;
+  const t = TRANSLATIONS[settings.language];
+  const s = t.settings;
+  const isRtl = getLanguageDir(settings.language) === 'rtl';
+  const BackIcon = isRtl ? ArrowRight : ArrowLeft;
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [showPinForm, setShowPinForm] = useState(false);
+  const [pinStep1, setPinStep1] = useState('');
+  const [pinStep2, setPinStep2] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [thresholdInput, setThresholdInput] = useState(
+    String(settings.notifications.largeExpenseThreshold),
+  );
+
+  useEffect(() => {
+    void isBiometricSupported().then(setBiometricAvailable);
+  }, []);
+
+  const handleToggleNotificationsMaster = async () => {
+    const nextEnabled = !settings.notifications.enabled;
+    onUpdateSettings((prev) => ({
+      ...prev,
+      notifications: { ...prev.notifications, enabled: nextEnabled },
+    }));
+    if (nextEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // Fallback to in-app notifications silently
+      }
+    }
+  };
+
+  const handleSavePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(pinStep1)) {
+      setPinError(s.pinInvalid);
+      return;
+    }
+    if (pinStep1 !== pinStep2) {
+      setPinError(s.pinMismatch);
+      return;
+    }
+    const salt = generateSalt();
+    const hashed = await hashPin(pinStep1, salt);
+    onUpdateSettings((prev) => ({
+      ...prev,
+      security: {
+        ...prev.security,
+        pinEnabled: true,
+        pinSalt: salt,
+        pinHash: hashed,
+      },
+    }));
+    setPinStep1('');
+    setPinStep2('');
+    setPinError(null);
+    setShowPinForm(false);
+    onNotify(s.pinSaved);
+  };
+
+  const handleDisablePin = () => {
+    onUpdateSettings((prev) => ({
+      ...prev,
+      security: {
+        ...prev.security,
+        pinEnabled: false,
+        pinHash: undefined,
+        pinSalt: undefined,
+        biometricEnabled: false,
+        biometricCredentialId: undefined,
+      },
+    }));
+    setShowPinForm(false);
+    onNotify(s.pinDisabledMsg);
+  };
+
+  const handleToggleBiometric = async () => {
+    if (settings.security.biometricEnabled) {
+      onUpdateSettings((prev) => ({
+        ...prev,
+        security: {
+          ...prev.security,
+          biometricEnabled: false,
+          biometricCredentialId: undefined,
+        },
+      }));
+      onNotify(s.biometricDisabledMsg);
+      return;
+    }
+    if (!settings.security.pinEnabled) {
+      onNotify(s.biometricEnableFirstPin);
+      return;
+    }
+    if (!biometricAvailable) {
+      onNotify(s.biometricUnsupported);
+      return;
+    }
+    try {
+      const credentialId = await enrollBiometric(t.appName);
+      onUpdateSettings((prev) => ({
+        ...prev,
+        security: {
+          ...prev.security,
+          biometricEnabled: true,
+          biometricCredentialId: credentialId,
+        },
+      }));
+      onNotify(s.biometricEnabledMsg);
+    } catch {
+      onNotify(s.biometricFailedMsg);
+    }
+  };
+
+  const handleDownloadBackup = () => {
+    const now = new Date().toISOString();
+    const updatedData: AppData = {
+      ...data,
+      settings: {
+        ...data.settings,
+        backup: {
+          ...data.settings.backup,
+          lastBackupAt: now,
+        },
+      },
+    };
+    exportBackupJson(updatedData);
+    onUpdateSettings((prev) => ({
+      ...prev,
+      backup: {
+        ...prev.backup,
+        lastBackupAt: now,
+      },
+    }));
+    onNotify(s.backupSavedMsg);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      const parsed = parseBackupJson(content);
+      if (!parsed) {
+        onNotify(s.backupRestoreError);
+        return;
+      }
+      onImportData(parsed);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const renderSwitch = (
+    checked: boolean,
+    onClick: () => void,
+    label: string,
+  ) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onClick}
+      className={`min-h-[36px] min-w-[68px] px-3 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+        checked
+          ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+          : 'bg-[#F9F4EB] text-[#5C6B64] border border-[#C9A86A]/45'
+      }`}
+    >
+      {checked ? t.on : t.off}
+    </button>
+  );
+
+  return (
+    <div className="space-y-7">
+      {/* Header with Back Button */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b gold-divider">
+        <div>
+          <p className="text-xs font-semibold text-[#9E7B3B] mb-1">{s.eyebrow}</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E]">
+            {s.title}
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={onBack}
+          className="min-h-[42px] px-4 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#EFE2C6]/65 transition-colors self-start sm:self-auto whitespace-nowrap"
+        >
+          <BackIcon className="w-4 h-4" />
+          <span>{t.back}</span>
+        </button>
+      </div>
+
+      {/* 1. Language (Top of Settings) */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#0F3D2E] text-[#C9A86A] flex items-center justify-center shrink-0">
+            <Globe className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+              {s.languageTitle}
+            </h2>
+            <p className="text-xs text-[#5C6B64] mt-0.5">{s.languageSubtitle}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {LANGUAGE_OPTIONS.map((langOpt) => {
+            const active = settings.language === langOpt.code;
+            return (
+              <button
+                key={langOpt.code}
+                type="button"
+                onClick={() =>
+                  onUpdateSettings((prev) => ({ ...prev, language: langOpt.code }))
+                }
+                className={`min-h-[46px] px-4 rounded-xl text-sm font-bold border transition-colors flex items-center justify-between gap-2 ${
+                  active
+                    ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                    : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
+                }`}
+              >
+                <span>{langOpt.label}</span>
+                <span
+                  className={`text-[11px] font-semibold ${
+                    active ? 'text-[#C9A86A]' : 'text-[#5C6B64]'
+                  }`}
+                >
+                  {langOpt.dir.toUpperCase()}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 2. Notifications */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-start justify-between gap-3 pb-3 border-b gold-divider">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#0F3D2E] text-[#C9A86A] flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+                {s.notificationsTitle}
+              </h2>
+              <p className="text-xs text-[#5C6B64] mt-0.5">{s.notificationsSubtitle}</p>
+            </div>
+          </div>
+          {renderSwitch(
+            settings.notifications.enabled,
+            () => void handleToggleNotificationsMaster(),
+            s.notificationsMaster,
+          )}
+        </div>
+
+        <div className={`space-y-3 ${settings.notifications.enabled ? '' : 'opacity-55'}`}>
+          <div className="flex items-center justify-between gap-3 py-1">
+            <span className="text-sm font-medium text-[#0F3D2E]">{s.notifyNewIncome}</span>
+            {renderSwitch(
+              settings.notifications.onNewIncome,
+              () =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    onNewIncome: !prev.notifications.onNewIncome,
+                  },
+                })),
+              s.notifyNewIncome,
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
+            <div className="space-y-1">
+              <span className="block text-sm font-medium text-[#0F3D2E]">
+                {s.notifyLargeExpense}
+              </span>
+              <label className="inline-flex items-center gap-2 text-xs text-[#5C6B64]">
+                <span>{s.largeExpenseThreshold}:</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="1"
+                  value={thresholdInput}
+                  onChange={(e) => {
+                    setThresholdInput(e.target.value);
+                    const val = Number(e.target.value);
+                    if (Number.isFinite(val) && val > 0) {
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          largeExpenseThreshold: val,
+                        },
+                      }));
+                    }
+                  }}
+                  className="w-24 min-h-[34px] px-2.5 rounded-lg bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-bold text-xs tabular-nums"
+                />
+              </label>
+            </div>
+            {renderSwitch(
+              settings.notifications.onLargeExpense,
+              () =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    onLargeExpense: !prev.notifications.onLargeExpense,
+                  },
+                })),
+              s.notifyLargeExpense,
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
+            <span className="text-sm font-medium text-[#0F3D2E]">{s.notifyMonthStart}</span>
+            {renderSwitch(
+              settings.notifications.onMonthStart,
+              () =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    onMonthStart: !prev.notifications.onMonthStart,
+                  },
+                })),
+              s.notifyMonthStart,
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
+            <span className="inline-flex items-center gap-2 text-sm font-medium text-[#0F3D2E]">
+              <Clock className="w-4 h-4 text-[#9E7B3B]" />
+              <span>{s.reminderTime}</span>
+            </span>
+            <input
+              type="time"
+              value={settings.notifications.reminderTime}
+              onChange={(e) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    reminderTime: e.target.value,
+                  },
+                }))
+              }
+              className="min-h-[38px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-semibold text-sm tabular-nums"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Security & Privacy */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-start gap-3 pb-3 border-b gold-divider">
+          <div className="w-10 h-10 rounded-xl bg-[#0F3D2E] text-[#C9A86A] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+              {s.securityTitle}
+            </h2>
+            <p className="text-xs text-[#5C6B64] mt-0.5">{s.securitySubtitle}</p>
+          </div>
+        </div>
+
+        {/* PIN Lock */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Lock className="w-4 h-4 text-[#9E7B3B] shrink-0" />
+              <span className="text-sm font-semibold text-[#0F3D2E]">{s.pinLock}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {settings.security.pinEnabled && (
+                <>
+                  <button
+                    type="button"
+                    onClick={onLockNow}
+                    className="min-h-[36px] px-3 rounded-xl border border-[#C9A86A]/70 text-[#0F3D2E] text-xs font-semibold hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
+                  >
+                    {s.lockNow}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDisablePin}
+                    className="min-h-[36px] px-3 rounded-xl border border-[#B42318]/45 text-[#B42318] text-xs font-semibold hover:bg-[#FDF4F2] transition-colors whitespace-nowrap"
+                  >
+                    {s.pinDisable}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPinForm((prev) => !prev);
+                  setPinError(null);
+                }}
+                className="min-h-[36px] px-3.5 rounded-xl gold-button text-xs whitespace-nowrap"
+              >
+                {settings.security.pinEnabled ? s.pinChange : s.pinSet}
+              </button>
+            </div>
+          </div>
+
+          {showPinForm && (
+            <form
+              onSubmit={(e) => void handleSavePin(e)}
+              className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 p-4 space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#0F3D2E] mb-1">
+                    {s.pinEnterNew}
+                  </span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={pinStep1}
+                    onChange={(e) => {
+                      setPinStep1(e.target.value.replace(/\D/g, '').slice(0, 4));
+                      setPinError(null);
+                    }}
+                    placeholder={s.pinPlaceholder}
+                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/70 text-[#0F3D2E] text-center tracking-[0.4em] font-bold tabular-nums"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#0F3D2E] mb-1">
+                    {s.pinConfirmNew}
+                  </span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={pinStep2}
+                    onChange={(e) => {
+                      setPinStep2(e.target.value.replace(/\D/g, '').slice(0, 4));
+                      setPinError(null);
+                    }}
+                    placeholder={s.pinPlaceholder}
+                    className="w-full min-h-[42px] px-3.5 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/70 text-[#0F3D2E] text-center tracking-[0.4em] font-bold tabular-nums"
+                  />
+                </label>
+              </div>
+
+              {pinError && (
+                <p className="text-xs font-semibold text-[#B42318]" role="alert">
+                  {pinError}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button type="submit" className="min-h-[38px] px-4 rounded-xl gold-button text-xs">
+                  {t.save}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPinForm(false);
+                    setPinStep1('');
+                    setPinStep2('');
+                    setPinError(null);
+                  }}
+                  className="min-h-[38px] px-3 rounded-xl border border-[#C9A86A]/60 text-[#0F3D2E] text-xs font-semibold"
+                >
+                  {t.cancel}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Biometrics */}
+        <div className="flex items-center justify-between gap-3 pt-3 border-t gold-divider">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F3D2E]">
+              <Fingerprint className="w-4 h-4 text-[#9E7B3B]" />
+              <span>{s.biometricLock}</span>
+            </span>
+            {!biometricAvailable && (
+              <p className="text-xs text-[#5C6B64] mt-0.5">{s.biometricUnsupported}</p>
+            )}
+          </div>
+          {renderSwitch(
+            settings.security.biometricEnabled,
+            () => void handleToggleBiometric(),
+            s.biometricLock,
+          )}
+        </div>
+
+        {/* Hide Amounts */}
+        <div className="flex items-center justify-between gap-3 pt-3 border-t gold-divider">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F3D2E]">
+              {settings.security.hideAmounts ? (
+                <EyeOff className="w-4 h-4 text-[#9E7B3B]" />
+              ) : (
+                <Eye className="w-4 h-4 text-[#9E7B3B]" />
+              )}
+              <span>{s.hideAmountsLabel}</span>
+            </span>
+            <p className="text-xs text-[#5C6B64] mt-0.5">{s.hideAmountsDesc}</p>
+          </div>
+          {renderSwitch(
+            settings.security.hideAmounts,
+            () =>
+              onUpdateSettings((prev) => ({
+                ...prev,
+                security: {
+                  ...prev.security,
+                  hideAmounts: !prev.security.hideAmounts,
+                },
+              })),
+            s.hideAmountsLabel,
+          )}
+        </div>
+
+        {/* Auto-lock on leave */}
+        <div className="flex items-center justify-between gap-3 pt-3 border-t gold-divider">
+          <div className="min-w-0">
+            <span className="block text-sm font-semibold text-[#0F3D2E]">
+              {s.autoLockLabel}
+            </span>
+            <p className="text-xs text-[#5C6B64] mt-0.5">{s.autoLockDesc}</p>
+          </div>
+          {renderSwitch(
+            settings.security.autoLockOnLeave,
+            () =>
+              onUpdateSettings((prev) => ({
+                ...prev,
+                security: {
+                  ...prev.security,
+                  autoLockOnLeave: !prev.security.autoLockOnLeave,
+                },
+              })),
+            s.autoLockLabel,
+          )}
+        </div>
+      </section>
+
+      {/* 4. Backup (Local JSON only — Google Drive declined by user) */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="pb-3 border-b gold-divider">
+          <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+            {s.backupTitle}
+          </h2>
+          <p className="text-xs text-[#5C6B64] mt-0.5">{s.backupSubtitle}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            className="min-h-[44px] px-4 rounded-xl gold-button text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            <span>{s.downloadBackup}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="min-h-[44px] px-4 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
+          >
+            <Upload className="w-4 h-4" />
+            <span>{s.restoreBackup}</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+        </div>
+
+        <p className="text-xs text-[#5C6B64] bg-[#EFE2C6]/45 border border-[#C9A86A]/45 rounded-xl px-4 py-2.5 leading-relaxed">
+          {s.googleDriveNote}
+        </p>
+
+        <div className="flex items-center justify-between gap-3 pt-2 border-t gold-divider">
+          <div className="min-w-0">
+            <span className="block text-sm font-semibold text-[#0F3D2E]">
+              {s.weeklyAutoBackup}
+            </span>
+            <p className="text-xs text-[#5C6B64] mt-0.5">{s.weeklyAutoBackupDesc}</p>
+          </div>
+          {renderSwitch(
+            settings.backup.weeklyAutoBackup,
+            () =>
+              onUpdateSettings((prev) => ({
+                ...prev,
+                backup: {
+                  ...prev.backup,
+                  weeklyAutoBackup: !prev.backup.weeklyAutoBackup,
+                },
+              })),
+            s.weeklyAutoBackup,
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t gold-divider">
+          <span className="text-[#5C6B64]">{s.lastBackupLabel}</span>
+          <strong className="text-[#0F3D2E] tabular-nums">
+            {settings.backup.lastBackupAt
+              ? formatDateTime(settings.backup.lastBackupAt, settings.language)
+              : settings.backup.lastWeeklySnapshotAt
+              ? formatDateTime(settings.backup.lastWeeklySnapshotAt, settings.language)
+              : s.noBackupYet}
+          </strong>
+        </div>
+      </section>
+
+      {/* 5. App Preferences: Currency, Theme, Reset All */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="pb-3 border-b gold-divider">
+          <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+            {s.prefsTitle}
+          </h2>
+          <p className="text-xs text-[#5C6B64] mt-0.5">{s.prefsSubtitle}</p>
+        </div>
+
+        {/* Currency */}
+        <div className="space-y-2">
+          <span className="block text-xs font-semibold text-[#0F3D2E]">
+            {s.currencyLabel}
+          </span>
+          <div className="grid grid-cols-3 gap-2.5">
+            {(
+              [
+                { code: 'MAD', label: s.currencyMAD },
+                { code: 'EUR', label: s.currencyEUR },
+                { code: 'USD', label: s.currencyUSD },
+              ] as { code: CurrencyCode; label: string }[]
+            ).map((item) => {
+              const active = settings.currency === item.code;
+              return (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings((prev) => ({ ...prev, currency: item.code }))
+                  }
+                  className={`min-h-[44px] px-3 rounded-xl border text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                      : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Theme */}
+        <div className="space-y-2 pt-3 border-t gold-divider">
+          <span className="block text-xs font-semibold text-[#0F3D2E]">
+            {s.themeLabel}
+          </span>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings((prev) => ({ ...prev, theme: 'light' }))
+              }
+              className={`min-h-[44px] px-4 rounded-xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
+                settings.theme === 'light'
+                  ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                  : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
+              }`}
+            >
+              <Sun className="w-4 h-4" />
+              <span>{s.themeLight}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings((prev) => ({ ...prev, theme: 'dark' }))
+              }
+              className={`min-h-[44px] px-4 rounded-xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
+                settings.theme === 'dark'
+                  ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                  : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
+              }`}
+            >
+              <Moon className="w-4 h-4" />
+              <span>{s.themeDark}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Erase All Data */}
+        <div className="pt-4 border-t gold-divider flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-[#B42318]">{s.dangerTitle}</p>
+            <p className="text-xs text-[#5C6B64] mt-0.5">{s.dangerDesc}</p>
+          </div>
+          {confirmReset ? (
+            <div className="flex items-center gap-2 text-xs font-semibold shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  onResetAllData();
+                  setConfirmReset(false);
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#B42318] text-white whitespace-nowrap"
+              >
+                {s.resetConfirm}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="min-h-[38px] px-3 rounded-xl border border-[#C9A86A] text-[#0F3D2E] whitespace-nowrap"
+              >
+                {t.cancel}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="min-h-[40px] px-4 rounded-xl border border-[#B42318]/45 text-[#B42318] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#FDF4F2] transition-colors shrink-0 self-start sm:self-auto whitespace-nowrap"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>{s.resetAll}</span>
+            </button>
+          )}
+        </div>
+      </section>
+
+      {/* 6. About */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-3">
+        <div className="flex items-center gap-2.5 pb-2 border-b gold-divider">
+          <Info className="w-4 h-4 text-[#9E7B3B]" />
+          <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+            {s.aboutTitle}
+          </h2>
+        </div>
+
+        <div className="divide-y gold-divider text-sm">
+          <div className="py-2 flex items-center justify-between gap-2">
+            <span className="text-[#5C6B64]">{s.aboutNameLabel}</span>
+            <strong className="text-[#0F3D2E]">{t.appName}</strong>
+          </div>
+          <div className="py-2 flex items-center justify-between gap-2">
+            <span className="text-[#5C6B64]">{s.aboutVersionLabel}</span>
+            <strong className="text-[#0F3D2E] tabular-nums">{APP_VERSION}</strong>
+          </div>
+        </div>
+
+        <p className="text-xs text-[#5C6B64] pt-1">{s.aboutStorageNote}</p>
+      </section>
+    </div>
+  );
+};

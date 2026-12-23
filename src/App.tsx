@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AppData,
+  AppLanguage,
+  AppSettings,
   EMPTY_APP_DATA,
   ExpenseEntry,
   IncomeEntry,
@@ -14,15 +16,19 @@ import {
 import {
   addDaysToISO,
   buildAllWhatsAppPreviews,
+  formatMoney,
   generateChallengeSquares,
   getCurrentMonthKey,
   getTodayISO,
+  setDisplayPrefs,
 } from './utils/finance';
+import { TRANSLATIONS, getLanguageDir } from './utils/i18n';
 import { syncWhatsAppSchedule } from './utils/whatsappApi';
 import {
   createSampleFreelanceData,
   loadAppData,
   saveAppData,
+  saveWeeklySnapshot,
 } from './utils/storage';
 import { LayoutShell } from './components/LayoutShell';
 import { IncomePage } from './components/IncomePage';
@@ -34,6 +40,8 @@ import { RealityPage } from './components/RealityPage';
 import { SavingsPage } from './components/SavingsPage';
 import { ChallengeGridPage } from './components/ChallengeGridPage';
 import { WhatsAppAlertsPage } from './components/WhatsAppAlertsPage';
+import { SettingsPage } from './components/SettingsPage';
+import { PinLockScreen } from './components/PinLockScreen';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -45,14 +53,112 @@ export default function App() {
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
   const [openRatioEditorOnSplit, setOpenRatioEditorOnSplit] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [isLocked, setIsLocked] = useState<boolean>(() => {
+    const initial = loadAppData();
+    return Boolean(initial.settings.security.pinEnabled);
+  });
+
+  // Synchronously apply display preferences so formatMoney works globally on every page
+  setDisplayPrefs({
+    currency: data.settings.currency,
+    hideAmounts: data.settings.security.hideAmounts,
+    language: data.settings.language,
+  });
 
   useEffect(() => {
     saveAppData(data);
   }, [data]);
 
+  // Sync language, direction, and dark/light theme on <html>
+  useEffect(() => {
+    const lang = data.settings.language;
+    document.documentElement.lang = lang;
+    document.documentElement.dir = getLanguageDir(lang);
+    document.documentElement.classList.toggle('dark-theme', data.settings.theme === 'dark');
+  }, [data.settings.language, data.settings.theme]);
+
+  // Auto-lock when user leaves the app/tab
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === 'hidden' &&
+        data.settings.security.pinEnabled &&
+        data.settings.security.autoLockOnLeave
+      ) {
+        setIsLocked(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [data.settings.security.pinEnabled, data.settings.security.autoLockOnLeave]);
+
   const notify = useCallback((message: string) => {
     setToast(message);
   }, []);
+
+  const pushBrowserNotification = useCallback(
+    (body: string) => {
+      try {
+        if (
+          data.settings.notifications.enabled &&
+          typeof Notification !== 'undefined' &&
+          Notification.permission === 'granted'
+        ) {
+          new Notification(TRANSLATIONS[data.settings.language].appName, { body });
+        }
+      } catch {
+        // Ignore notification errors in restricted contexts
+      }
+    },
+    [data.settings.notifications.enabled, data.settings.language],
+  );
+
+  // Month-start split reminder
+  useEffect(() => {
+    const { notifications, language } = data.settings;
+    if (!notifications.enabled || !notifications.onMonthStart) return;
+    const today = getTodayISO();
+    const dayOfMonth = Number(today.slice(8, 10));
+    const monthKey = today.slice(0, 7);
+    if (dayOfMonth <= 3 && notifications.lastMonthReminderKey !== monthKey) {
+      const msg = TRANSLATIONS[language].settings.monthReminderAlert;
+      notify(msg);
+      pushBrowserNotification(msg);
+      setData((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          notifications: {
+            ...prev.settings.notifications,
+            lastMonthReminderKey: monthKey,
+          },
+        },
+      }));
+    }
+  }, [data.settings, notify, pushBrowserNotification]);
+
+  // Weekly automatic internal backup snapshot
+  useEffect(() => {
+    if (!data.settings.backup.weeklyAutoBackup) return;
+    const last = data.settings.backup.lastWeeklySnapshotAt;
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    const elapsed = last ? Date.now() - new Date(last).getTime() : weekMs + 1;
+    if (elapsed >= weekMs) {
+      const savedAt = saveWeeklySnapshot(data);
+      if (savedAt) {
+        setData((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            backup: {
+              ...prev.settings.backup,
+              lastWeeklySnapshotAt: savedAt,
+            },
+          },
+        }));
+      }
+    }
+  }, [data.settings.backup.weeklyAutoBackup, data.settings.backup.lastWeeklySnapshotAt, data]);
 
   useEffect(() => {
     if (!toast) return;
@@ -107,7 +213,13 @@ export default function App() {
       incomes: [newEntry, ...prev.incomes],
     }));
     setSelectedMonth(entry.date.slice(0, 7));
-    notify('تم تسجيل الدخل وتقسيمو أوتوماتيك');
+    if (data.settings.notifications.enabled && data.settings.notifications.onNewIncome) {
+      const msg = `${TRANSLATIONS[data.settings.language].settings.newIncomeAlert} ${formatMoney(entry.amount)}`;
+      notify(msg);
+      pushBrowserNotification(msg);
+    } else {
+      notify('تم تسجيل الدخل وتقسيمو أوتوماتيك');
+    }
   };
 
   const handleDeleteIncome = (id: string) => {
@@ -128,7 +240,18 @@ export default function App() {
       ...prev,
       expenses: [newEntry, ...prev.expenses],
     }));
-    notify('تم حفظ المصروف ونقص من القسم ديالو أوتوماتيك');
+    const { notifications, language } = data.settings;
+    if (
+      notifications.enabled &&
+      notifications.onLargeExpense &&
+      entry.amount >= notifications.largeExpenseThreshold
+    ) {
+      const msg = `${TRANSLATIONS[language].settings.largeExpenseAlert} ${entry.title} (${formatMoney(entry.amount)})`;
+      notify(msg);
+      pushBrowserNotification(msg);
+    } else {
+      notify('تم حفظ المصروف ونقص من القسم ديالو أوتوماتيك');
+    }
   };
 
   const handleDeleteExpense = (id: string) => {
@@ -317,8 +440,30 @@ export default function App() {
     notify('تم استرجاع النسخة الاحتياطية بنجاح');
   };
 
+  const handleUpdateSettings = (updater: (prev: AppSettings) => AppSettings) => {
+    setData((prev) => ({
+      ...prev,
+      settings: updater(prev.settings),
+    }));
+  };
+
+  const handleChangeLanguage = (language: AppLanguage) => {
+    handleUpdateSettings((prev) => ({ ...prev, language }));
+  };
+
+  const handleToggleHideAmounts = () => {
+    handleUpdateSettings((prev) => ({
+      ...prev,
+      security: {
+        ...prev.security,
+        hideAmounts: !prev.security.hideAmounts,
+      },
+    }));
+  };
+
   const handleResetAllData = () => {
     setData(EMPTY_APP_DATA);
+    setIsLocked(false);
     setActivePage('income');
     notify('تم مسح جميع البيانات');
   };
@@ -328,9 +473,26 @@ export default function App() {
     data.challenges[0] ??
     null;
 
+  if (isLocked && data.settings.security.pinEnabled) {
+    return (
+      <PinLockScreen
+        language={data.settings.language}
+        pinHash={data.settings.security.pinHash}
+        pinSalt={data.settings.security.pinSalt}
+        biometricEnabled={data.settings.security.biometricEnabled}
+        biometricCredentialId={data.settings.security.biometricCredentialId}
+        onUnlock={() => setIsLocked(false)}
+      />
+    );
+  }
+
   return (
     <LayoutShell
       activePage={activePage}
+      language={data.settings.language}
+      hideAmounts={data.settings.security.hideAmounts}
+      onChangeLanguage={handleChangeLanguage}
+      onToggleHideAmounts={handleToggleHideAmounts}
       onNavigate={handleNavigate}
       toast={toast}
       onDismissToast={() => setToast(null)}
@@ -357,6 +519,7 @@ export default function App() {
           incomes={data.incomes}
           expenses={data.expenses}
           transfers={data.transfers}
+          splitRatios={data.splitRatios}
           onAddWallet={handleAddWallet}
           onUpdateWallet={handleUpdateWallet}
           onDeleteWallet={handleDeleteWallet}
@@ -441,6 +604,18 @@ export default function App() {
           onImportData={handleImportData}
           onLoadSampleData={handleLoadSampleData}
           onResetAllData={handleResetAllData}
+          onNotify={notify}
+        />
+      )}
+
+      {activePage === 'settings' && (
+        <SettingsPage
+          data={data}
+          onUpdateSettings={handleUpdateSettings}
+          onImportData={handleImportData}
+          onResetAllData={handleResetAllData}
+          onBack={() => handleNavigate('income')}
+          onLockNow={() => setIsLocked(true)}
           onNotify={notify}
         />
       )}

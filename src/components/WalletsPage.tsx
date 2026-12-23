@@ -1,17 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   Banknote,
   Landmark,
   Pencil,
+  PieChart,
   Plus,
   Trash2,
   Wallet,
   X,
 } from 'lucide-react';
 import {
+  CATEGORIES,
   ExpenseEntry,
   IncomeEntry,
+  SplitRatios,
   WALLET_COLORS,
   WalletAccount,
   WalletTransfer,
@@ -29,6 +32,7 @@ interface WalletsPageProps {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
   transfers: WalletTransfer[];
+  splitRatios: SplitRatios;
   onAddWallet: (input: { name: string; initialBalance: number; color: string }) => void;
   onUpdateWallet: (id: string, input: { name: string; color: string }) => void;
   onDeleteWallet: (id: string) => void;
@@ -42,6 +46,22 @@ interface WalletsPageProps {
   onDeleteTransfer: (id: string) => void;
 }
 
+const WALLET_SPLIT_PREF_KEY = 'barnamaji_mali_wallet_split_v1';
+
+function loadWalletSplitPref(): { mode: 'all' | 'partial'; amount: string } {
+  try {
+    const raw = window.localStorage.getItem(WALLET_SPLIT_PREF_KEY);
+    if (!raw) return { mode: 'all', amount: '' };
+    const parsed = JSON.parse(raw) as { mode?: string; amount?: string };
+    return {
+      mode: parsed.mode === 'partial' ? 'partial' : 'all',
+      amount: typeof parsed.amount === 'string' ? parsed.amount : '',
+    };
+  } catch {
+    return { mode: 'all', amount: '' };
+  }
+}
+
 function getWalletIcon(id: string) {
   if (id === 'cash') return Banknote;
   if (id === 'bank') return Landmark;
@@ -53,6 +73,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
   incomes,
   expenses,
   transfers,
+  splitRatios,
   onAddWallet,
   onUpdateWallet,
   onDeleteWallet,
@@ -60,6 +81,21 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
   onDeleteTransfer,
 }) => {
   const today = getTodayISO();
+
+  // Auto-split target selector state
+  const [splitPref, setSplitPref] = useState<{ mode: 'all' | 'partial'; amount: string }>(() =>
+    loadWalletSplitPref(),
+  );
+  const splitMode = splitPref.mode;
+  const partialAmountInput = splitPref.amount;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WALLET_SPLIT_PREF_KEY, JSON.stringify(splitPref));
+    } catch {
+      // Ignore storage errors gracefully
+    }
+  }, [splitPref]);
 
   // Add wallet panel state
   const [showAddForm, setShowAddForm] = useState(false);
@@ -138,6 +174,32 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
     Number.isFinite(numericTransferAmount) &&
     numericTransferAmount > 0 &&
     numericTransferAmount > fromBalance;
+
+  // Auto-split calculation strictly on the chosen amount (all vs partial)
+  const availableTotal = Math.max(0, summary.totalBalance);
+  const parsedPartial =
+    partialAmountInput.trim() === '' ? 0 : Number(partialAmountInput);
+  const hasValidPartial = Number.isFinite(parsedPartial) && parsedPartial > 0;
+  const effectiveSplitAmount =
+    splitMode === 'all' ? availableTotal : hasValidPartial ? round2(parsedPartial) : 0;
+  const unallocatedAmount =
+    splitMode === 'partial' ? round2(availableTotal - effectiveSplitAmount) : 0;
+  const isPartialOverTotal =
+    splitMode === 'partial' && hasValidPartial && effectiveSplitAmount > availableTotal;
+
+  const splitPreviewRows = useMemo(
+    () =>
+      CATEGORIES.map((cat) => {
+        const percent = splitRatios[cat.id];
+        const value = round2(effectiveSplitAmount * (percent / 100));
+        return {
+          ...cat,
+          percent,
+          value,
+        };
+      }),
+    [effectiveSplitAmount, splitRatios],
+  );
 
   const handleOpenAdd = () => {
     setShowAddForm((prev) => !prev);
@@ -309,6 +371,158 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                 <strong className="text-[#F9F4EB]">{item.percentOfTotal}%</strong>
               </span>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Auto-Split Selector & Live Preview */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
+        <div className="flex items-start gap-3 pb-3 border-b gold-divider">
+          <div className="w-10 h-10 rounded-xl bg-[#0F3D2E] text-[#C9A86A] flex items-center justify-center shrink-0">
+            <PieChart className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F3D2E]">
+              شحال بغيتي يتطبق عليه التقسيم؟
+            </h2>
+            <p className="text-xs text-[#5C6B64] mt-0.5 leading-relaxed">
+              التقسيم والنسب يتحسبو غير على المبلغ اللي كتختارو دابا، ويتبدلو معاك فـ البلاصة.
+            </p>
+          </div>
+        </div>
+
+        {/* Two Choices: All vs Partial */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setSplitPref((prev) => ({ ...prev, mode: 'all' }))}
+            className={`min-h-[56px] px-4 py-3 rounded-xl border text-right transition-colors ${
+              splitMode === 'all'
+                ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/55 hover:bg-[#EFE2C6]/65'
+            }`}
+          >
+            <span className="block text-sm font-bold">كلشي اللي عندي</span>
+            <span
+              className={`block text-xs mt-0.5 tabular-nums ${
+                splitMode === 'all' ? 'text-[#E8D8B5]' : 'text-[#5C6B64]'
+              }`}
+            >
+              يتقسم المبلغ الكامل ({formatMoney(availableTotal)})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSplitPref((prev) => ({ ...prev, mode: 'partial' }))}
+            className={`min-h-[56px] px-4 py-3 rounded-xl border text-right transition-colors ${
+              splitMode === 'partial'
+                ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/55 hover:bg-[#EFE2C6]/65'
+            }`}
+          >
+            <span className="block text-sm font-bold">غير جزء من المال</span>
+            <span
+              className={`block text-xs mt-0.5 ${
+                splitMode === 'partial' ? 'text-[#E8D8B5]' : 'text-[#5C6B64]'
+              }`}
+            >
+              نتا كتكتب المبلغ بيدك
+            </span>
+          </button>
+        </div>
+
+        {/* Manual Amount Input & Unallocated Remainder (when "غير جزء" is chosen) */}
+        {splitMode === 'partial' && (
+          <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/60 p-4 space-y-3">
+            <label className="block">
+              <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
+                شحال بغيتي تقسم؟ (درهم)
+              </span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                value={partialAmountInput}
+                onChange={(e) =>
+                  setSplitPref((prev) => ({ ...prev, amount: e.target.value }))
+                }
+                placeholder="مثلاً: 3000 ولا 4000"
+                className="w-full min-h-[48px] px-4 rounded-xl bg-[#FFFDF9] border border-[#C9A86A] text-[#0F3D2E] font-bold text-xl tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm tabular-nums pt-1">
+              <span className="text-[#5C6B64]">
+                مجموع اللي عندك:{' '}
+                <strong className="text-[#0F3D2E]">{formatMoney(availableTotal)}</strong>
+              </span>
+
+              {isPartialOverTotal ? (
+                <span className="font-bold text-[#B42318]">
+                  المبلغ كبر من مجموع اللي عندك بـ {formatMoney(Math.abs(unallocatedAmount))}
+                </span>
+              ) : (
+                <span className="font-bold text-[#9E7B3B]">
+                  بقى {formatMoney(Math.max(0, unallocatedAmount))} بلا تقسيم
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Live Auto-Split Breakdown Preview */}
+        <div className="space-y-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-base font-bold text-[#0F3D2E]">
+              معاينة التقسيم الأوتوماتيكي
+            </h3>
+            <span className="text-xs font-semibold text-[#9E7B3B] tabular-nums">
+              على مبلغ: {formatMoney(effectiveSplitAmount)}
+            </span>
+          </div>
+
+          <div className="divide-y gold-divider border border-[#C9A86A]/45 rounded-xl bg-[#FFFDF9] px-4">
+            {splitPreviewRows.map((row) => (
+              <div key={row.id} className="py-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: row.barColor }}
+                    />
+                    <span className="font-semibold text-[#0F3D2E]">{row.label}</span>
+                    <span className="text-xs text-[#5C6B64] tabular-nums">
+                      {row.percent}%
+                    </span>
+                  </div>
+                  <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
+                    {formatMoney(row.value)}
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#EFE2C6]/65 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${effectiveSplitAmount > 0 ? Math.min(100, row.percent) : 0}%`,
+                      backgroundColor: row.barColor,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C6B64] pt-1 tabular-nums">
+            <span>
+              {splitMode === 'partial' && hasValidPartial && !isPartialOverTotal
+                ? `المقسّم: ${formatMoney(effectiveSplitAmount)} · الباقي بلا تقسيم: ${formatMoney(Math.max(0, unallocatedAmount))}`
+                : 'المعاينة كتتبدل فـ البلاصة ملي كتبدل المبلغ'}
+            </span>
+            <strong className="text-[#0F3D2E]">
+              المجموع: {formatMoney(effectiveSplitAmount)} (100%)
+            </strong>
           </div>
         </div>
       </section>

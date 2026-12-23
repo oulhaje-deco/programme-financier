@@ -7,7 +7,8 @@ export type PageId =
   | 'reality'
   | 'savings'
   | 'challenge'
-  | 'alerts';
+  | 'alerts'
+  | 'settings';
 
 export type IncomeSource = 'daily' | 'service' | 'project' | 'other';
 
@@ -229,6 +230,70 @@ export interface WhatsAppAlertSettings {
   variableIncomeEnabled: boolean;
 }
 
+export type AppLanguage = 'ar-ma' | 'ar' | 'fr' | 'en' | 'es';
+export type CurrencyCode = 'MAD' | 'EUR' | 'USD';
+export type ThemeMode = 'light' | 'dark';
+
+export interface NotificationSettings {
+  enabled: boolean;
+  onNewIncome: boolean;
+  onLargeExpense: boolean;
+  largeExpenseThreshold: number;
+  onMonthStart: boolean;
+  reminderTime: string; // HH:MM
+  lastMonthReminderKey?: string; // YYYY-MM
+}
+
+export interface SecuritySettings {
+  pinEnabled: boolean;
+  pinHash?: string;
+  pinSalt?: string;
+  biometricEnabled: boolean;
+  biometricCredentialId?: string;
+  hideAmounts: boolean;
+  autoLockOnLeave: boolean;
+}
+
+export interface BackupSettings {
+  weeklyAutoBackup: boolean;
+  lastBackupAt: string | null;
+  lastWeeklySnapshotAt: string | null;
+}
+
+export interface AppSettings {
+  language: AppLanguage;
+  currency: CurrencyCode;
+  theme: ThemeMode;
+  notifications: NotificationSettings;
+  security: SecuritySettings;
+  backup: BackupSettings;
+}
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  language: 'ar-ma',
+  currency: 'MAD',
+  theme: 'light',
+  notifications: {
+    enabled: false,
+    onNewIncome: true,
+    onLargeExpense: true,
+    largeExpenseThreshold: 500,
+    onMonthStart: true,
+    reminderTime: '21:00',
+  },
+  security: {
+    pinEnabled: false,
+    biometricEnabled: false,
+    hideAmounts: false,
+    autoLockOnLeave: true,
+  },
+  backup: {
+    weeklyAutoBackup: false,
+    lastBackupAt: null,
+    lastWeeklySnapshotAt: null,
+  },
+};
+
 export interface AppData {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
@@ -239,6 +304,7 @@ export interface AppData {
   whatsapp: WhatsAppAlertSettings;
   splitRatios: SplitRatios;
   activeChallengeId: string | null;
+  settings: AppSettings;
 }
 
 export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppAlertSettings = {
@@ -262,4 +328,10 @@ export const EMPTY_APP_DATA: AppData = {
   whatsapp: DEFAULT_WHATSAPP_SETTINGS,
   splitRatios: { ...DEFAULT_SPLIT_RATIOS },
   activeChallengeId: null,
+  settings: {
+    ...DEFAULT_APP_SETTINGS,
+    notifications: { ...DEFAULT_APP_SETTINGS.notifications },
+    security: { ...DEFAULT_APP_SETTINGS.security },
+    backup: { ...DEFAULT_APP_SETTINGS.backup },
+  },
 };

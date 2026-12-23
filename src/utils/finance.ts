@@ -1,7 +1,9 @@
 import {
+  AppLanguage,
   CATEGORIES,
   CategoryId,
   ChallengeSquare,
+  CurrencyCode,
   DEFAULT_SPLIT_RATIOS,
   ExpenseEntry,
   IncomeEntry,
@@ -10,6 +12,25 @@ import {
   WalletAccount,
   WalletTransfer,
 } from '../types';
+import { getCurrencySymbol } from './i18n';
+
+let activeDisplayPrefs: {
+  currency: CurrencyCode;
+  hideAmounts: boolean;
+  language: AppLanguage;
+} = {
+  currency: 'MAD',
+  hideAmounts: false,
+  language: 'ar-ma',
+};
+
+export function setDisplayPrefs(prefs: {
+  currency: CurrencyCode;
+  hideAmounts: boolean;
+  language: AppLanguage;
+}): void {
+  activeDisplayPrefs = prefs;
+}
 
 export const MOROCCAN_MONTHS = [
   'يناير',
@@ -27,15 +48,22 @@ export const MOROCCAN_MONTHS = [
 ];
 
 export function formatMoney(amount: number, showDecimals = false): string {
+  const symbol = getCurrencySymbol(activeDisplayPrefs.currency, activeDisplayPrefs.language);
+  if (activeDisplayPrefs.hideAmounts) {
+    return `**** ${symbol}`;
+  }
   const safe = Number.isFinite(amount) ? amount : 0;
   const formatted = new Intl.NumberFormat('en-US', {
     minimumFractionDigits: showDecimals ? 2 : 0,
     maximumFractionDigits: showDecimals ? 2 : safe % 1 === 0 ? 0 : 2,
   }).format(safe);
-  return `${formatted} درهم`;
+  return `${formatted} ${symbol}`;
 }
 
 export function formatNumber(amount: number): string {
+  if (activeDisplayPrefs.hideAmounts) {
+    return '****';
+  }
   const safe = Number.isFinite(amount) ? amount : 0;
   return new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 0,

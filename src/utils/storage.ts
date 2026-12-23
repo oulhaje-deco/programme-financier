@@ -1,11 +1,16 @@
 import {
   AppData,
+  AppLanguage,
+  AppSettings,
   CATEGORIES,
+  CurrencyCode,
+  DEFAULT_APP_SETTINGS,
   DEFAULT_SPLIT_RATIOS,
   DEFAULT_WALLETS,
   DEFAULT_WHATSAPP_SETTINGS,
   EMPTY_APP_DATA,
   SplitRatios,
+  ThemeMode,
   WalletAccount,
   WalletTransfer,
 } from '../types';
@@ -93,6 +98,103 @@ function normalizeTransfers(input?: unknown): WalletTransfer[] {
   return cleaned;
 }
 
+const VALID_LANGUAGES: AppLanguage[] = ['ar-ma', 'ar', 'fr', 'en', 'es'];
+const VALID_CURRENCIES: CurrencyCode[] = ['MAD', 'EUR', 'USD'];
+const VALID_THEMES: ThemeMode[] = ['light', 'dark'];
+
+function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
+  const raw = input && typeof input === 'object' ? input : {};
+  const language: AppLanguage =
+    raw.language && VALID_LANGUAGES.includes(raw.language)
+      ? raw.language
+      : DEFAULT_APP_SETTINGS.language;
+  const currency: CurrencyCode =
+    raw.currency && VALID_CURRENCIES.includes(raw.currency)
+      ? raw.currency
+      : DEFAULT_APP_SETTINGS.currency;
+  const theme: ThemeMode =
+    raw.theme && VALID_THEMES.includes(raw.theme)
+      ? raw.theme
+      : DEFAULT_APP_SETTINGS.theme;
+
+  const rawNotif = raw.notifications ?? ({} as Partial<AppSettings['notifications']>);
+  const threshold = Number(rawNotif.largeExpenseThreshold);
+  const rawSec = raw.security ?? ({} as Partial<AppSettings['security']>);
+  const rawBackup = raw.backup ?? ({} as Partial<AppSettings['backup']>);
+
+  return {
+    language,
+    currency,
+    theme,
+    notifications: {
+      enabled: Boolean(rawNotif.enabled),
+      onNewIncome:
+        rawNotif.onNewIncome !== undefined
+          ? Boolean(rawNotif.onNewIncome)
+          : DEFAULT_APP_SETTINGS.notifications.onNewIncome,
+      onLargeExpense:
+        rawNotif.onLargeExpense !== undefined
+          ? Boolean(rawNotif.onLargeExpense)
+          : DEFAULT_APP_SETTINGS.notifications.onLargeExpense,
+      largeExpenseThreshold:
+        Number.isFinite(threshold) && threshold > 0
+          ? threshold
+          : DEFAULT_APP_SETTINGS.notifications.largeExpenseThreshold,
+      onMonthStart:
+        rawNotif.onMonthStart !== undefined
+          ? Boolean(rawNotif.onMonthStart)
+          : DEFAULT_APP_SETTINGS.notifications.onMonthStart,
+      reminderTime:
+        typeof rawNotif.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(rawNotif.reminderTime)
+          ? rawNotif.reminderTime
+          : DEFAULT_APP_SETTINGS.notifications.reminderTime,
+      lastMonthReminderKey:
+        typeof rawNotif.lastMonthReminderKey === 'string'
+          ? rawNotif.lastMonthReminderKey
+          : undefined,
+    },
+    security: {
+      pinEnabled: Boolean(rawSec.pinEnabled && rawSec.pinHash && rawSec.pinSalt),
+      pinHash: typeof rawSec.pinHash === 'string' ? rawSec.pinHash : undefined,
+      pinSalt: typeof rawSec.pinSalt === 'string' ? rawSec.pinSalt : undefined,
+      biometricEnabled: Boolean(rawSec.biometricEnabled && rawSec.biometricCredentialId),
+      biometricCredentialId:
+        typeof rawSec.biometricCredentialId === 'string'
+          ? rawSec.biometricCredentialId
+          : undefined,
+      hideAmounts: Boolean(rawSec.hideAmounts),
+      autoLockOnLeave:
+        rawSec.autoLockOnLeave !== undefined
+          ? Boolean(rawSec.autoLockOnLeave)
+          : DEFAULT_APP_SETTINGS.security.autoLockOnLeave,
+    },
+    backup: {
+      weeklyAutoBackup: Boolean(rawBackup.weeklyAutoBackup),
+      lastBackupAt:
+        typeof rawBackup.lastBackupAt === 'string' ? rawBackup.lastBackupAt : null,
+      lastWeeklySnapshotAt:
+        typeof rawBackup.lastWeeklySnapshotAt === 'string'
+          ? rawBackup.lastWeeklySnapshotAt
+          : null,
+    },
+  };
+}
+
+const WEEKLY_SNAPSHOT_KEY = 'barnamaji_mali_weekly_snapshot_v1';
+
+export function saveWeeklySnapshot(data: AppData): string | null {
+  try {
+    const timestamp = new Date().toISOString();
+    window.localStorage.setItem(
+      WEEKLY_SNAPSHOT_KEY,
+      JSON.stringify({ savedAt: timestamp, data }),
+    );
+    return timestamp;
+  } catch {
+    return null;
+  }
+}
+
 const STORAGE_KEY = 'barnamaji_mali_v1';
 
 export function loadAppData(): AppData {
@@ -116,6 +218,7 @@ export function loadAppData(): AppData {
       },
       splitRatios: normalizeSplitRatios(parsed.splitRatios),
       activeChallengeId: parsed.activeChallengeId ?? null,
+      settings: normalizeSettings(parsed.settings),
     };
   } catch {
     return EMPTY_APP_DATA;
@@ -166,6 +269,7 @@ export function parseBackupJson(rawText: string): AppData | null {
       },
       splitRatios: normalizeSplitRatios(parsed.splitRatios),
       activeChallengeId: parsed.activeChallengeId ?? null,
+      settings: normalizeSettings(parsed.settings),
     };
   } catch {
     return null;
@@ -341,5 +445,6 @@ export function createSampleFreelanceData(): AppData {
     whatsapp: DEFAULT_WHATSAPP_SETTINGS,
     splitRatios: { ...DEFAULT_SPLIT_RATIOS },
     activeChallengeId: 'ch-15000',
+    settings: normalizeSettings(DEFAULT_APP_SETTINGS),
   };
 }
