@@ -62,6 +62,9 @@ export default defineConfig(() => {
             {
               urlPattern: ({url, request}) =>
                 url.origin === self.location.origin &&
+                !url.pathname.startsWith('/api/') &&
+                !url.pathname.startsWith('/@') &&
+                !url.pathname.startsWith('/node_modules/') &&
                 ['document', 'script', 'style', 'image', 'font'].includes(
                   request.destination,
                 ),
@@ -108,8 +111,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

@@ -7,6 +7,7 @@ import {
   ExpenseEntry,
   IncomeEntry,
   SplitRatios,
+  WalletAccount,
 } from '../types';
 import {
   calculateCategoryBreakdown,
@@ -24,6 +25,7 @@ import {
 interface ExpensesPageProps {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
+  wallets: WalletAccount[];
   splitRatios: SplitRatios;
   onAddExpense: (entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => void;
   onDeleteExpense: (id: string) => void;
@@ -32,6 +34,7 @@ interface ExpensesPageProps {
 export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   incomes,
   expenses,
+  wallets,
   splitRatios,
   onAddExpense,
   onDeleteExpense,
@@ -43,10 +46,24 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<CategoryId>('essentials');
+  const [walletId, setWalletId] = useState<string>(() => wallets[0]?.id ?? 'cash');
   const [note, setNote] = useState('');
   const [filterCat, setFilterCat] = useState<'all' | CategoryId>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const walletMap = useMemo(
+    () =>
+      wallets.reduce(
+        (acc, w) => {
+          acc[w.id] = w;
+          return acc;
+        },
+        {} as Record<string, WalletAccount>,
+      ),
+    [wallets],
+  );
+  const selectedWalletId = walletMap[walletId] ? walletId : (wallets[0]?.id ?? 'cash');
 
   const monthKeyOfDate = getMonthKey(date || today);
   const monthIncome = useMemo(
@@ -103,6 +120,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
       title: title.trim(),
       amount: round2(val),
       category,
+      walletId: selectedWalletId,
       note: note.trim(),
     });
     setTitle('');
@@ -212,6 +230,35 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                     }`}
                   >
                     {cat.label} ({splitRatios[cat.id]}%)
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-semibold text-[#0F3D2E] mb-2">
+              منين غادي ينقص؟
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {wallets.map((w) => {
+                const active = selectedWalletId === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => setWalletId(w.id)}
+                    className={`min-h-[42px] px-3.5 rounded-xl text-sm font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap ${
+                      active
+                        ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                        : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/45 hover:bg-[#EFE2C6]/60'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0"
+                      style={{ backgroundColor: w.color }}
+                    />
+                    <span>{w.name}</span>
                   </button>
                 );
               })}
@@ -377,7 +424,12 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                         )}
                       </td>
                       <td className="py-3 px-4 text-[#5C6B64] whitespace-nowrap">
-                        {CATEGORY_MAP[item.category].label}
+                        <span className="block">{CATEGORY_MAP[item.category].label}</span>
+                        {item.walletId && walletMap[item.walletId] && (
+                          <span className="block text-[11px] text-[#9E7B3B]">
+                            {walletMap[item.walletId].name}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-bold text-[#B42318] tabular-nums whitespace-nowrap">
                         -{formatMoney(item.amount)}

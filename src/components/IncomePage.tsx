@@ -8,6 +8,7 @@ import {
   IncomeSource,
   PageId,
   SplitRatios,
+  WalletAccount,
 } from '../types';
 import {
   formatDateDisplay,
@@ -23,6 +24,7 @@ import {
 
 interface IncomePageProps {
   incomes: IncomeEntry[];
+  wallets: WalletAccount[];
   splitRatios: SplitRatios;
   onAddIncome: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
   onDeleteIncome: (id: string) => void;
@@ -33,6 +35,7 @@ interface IncomePageProps {
 
 export const IncomePage: React.FC<IncomePageProps> = ({
   incomes,
+  wallets,
   splitRatios,
   onAddIncome,
   onDeleteIncome,
@@ -46,10 +49,24 @@ export const IncomePage: React.FC<IncomePageProps> = ({
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState('');
   const [source, setSource] = useState<IncomeSource>('daily');
+  const [walletId, setWalletId] = useState<string>(() => wallets[0]?.id ?? 'cash');
   const [note, setNote] = useState('');
   const [sourceFilter, setSourceFilter] = useState<'all' | IncomeSource>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const walletMap = useMemo(
+    () =>
+      wallets.reduce(
+        (acc, w) => {
+          acc[w.id] = w;
+          return acc;
+        },
+        {} as Record<string, WalletAccount>,
+      ),
+    [wallets],
+  );
+  const selectedWalletId = walletMap[walletId] ? walletId : (wallets[0]?.id ?? 'cash');
 
   const todayTotal = useMemo(
     () => sumIncome(incomes.filter((i) => i.date === today)),
@@ -87,6 +104,7 @@ export const IncomePage: React.FC<IncomePageProps> = ({
       date: date || today,
       amount: round2(val),
       source,
+      walletId: selectedWalletId,
       note: note.trim(),
     });
     setAmount('');
@@ -209,6 +227,35 @@ export const IncomePage: React.FC<IncomePageProps> = ({
                     }`}
                   >
                     {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-semibold text-[#0F3D2E] mb-2">
+              فين غادي يدخل؟
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {wallets.map((w) => {
+                const active = selectedWalletId === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => setWalletId(w.id)}
+                    className={`min-h-[42px] px-3.5 rounded-xl text-sm font-semibold transition-colors inline-flex items-center gap-2 whitespace-nowrap ${
+                      active
+                        ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                        : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/45 hover:bg-[#EFE2C6]/60'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0"
+                      style={{ backgroundColor: w.color }}
+                    />
+                    <span>{w.name}</span>
                   </button>
                 );
               })}
@@ -374,7 +421,12 @@ export const IncomePage: React.FC<IncomePageProps> = ({
                         {formatDateDisplay(item.date)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-[#0F3D2E] whitespace-nowrap">
-                        {INCOME_SOURCE_LABELS[item.source]}
+                        <span className="block">{INCOME_SOURCE_LABELS[item.source]}</span>
+                        {item.walletId && walletMap[item.walletId] && (
+                          <span className="block text-[11px] font-normal text-[#5C6B64]">
+                            {walletMap[item.walletId].name}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-[#5C6B64] max-w-[220px] truncate">
                         {item.note || '—'}

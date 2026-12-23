@@ -1,5 +1,6 @@
 export type PageId =
   | 'income'
+  | 'wallets'
   | 'split'
   | 'expenses'
   | 'reports'
@@ -130,6 +131,7 @@ export interface IncomeEntry {
   date: string; // YYYY-MM-DD
   amount: number;
   source: IncomeSource;
+  walletId?: string;
   note: string;
   createdAt: string;
 }
@@ -140,9 +142,57 @@ export interface ExpenseEntry {
   title: string;
   amount: number;
   category: CategoryId;
+  walletId?: string;
   note: string;
   createdAt: string;
 }
+
+export interface WalletAccount {
+  id: string;
+  name: string;
+  initialBalance: number;
+  color: string;
+  isDefault?: boolean;
+  createdAt: string;
+}
+
+export interface WalletTransfer {
+  id: string;
+  fromWalletId: string;
+  toWalletId: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  note: string;
+  createdAt: string;
+}
+
+export const WALLET_COLORS: { hex: string; label: string }[] = [
+  { hex: '#0F3D2E', label: 'أخضر ملكي' },
+  { hex: '#C9A86A', label: 'ذهبي' },
+  { hex: '#1E6B52', label: 'زمردي' },
+  { hex: '#9E7B3B', label: 'برونزي' },
+  { hex: '#2B4C65', label: 'أزرق داكن' },
+  { hex: '#7A3B46', label: 'عنابي' },
+];
+
+export const DEFAULT_WALLETS: WalletAccount[] = [
+  {
+    id: 'cash',
+    name: 'الكاش',
+    initialBalance: 0,
+    color: '#0F3D2E',
+    isDefault: true,
+    createdAt: '2025-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'bank',
+    name: 'الكونط / البنك',
+    initialBalance: 0,
+    color: '#C9A86A',
+    isDefault: true,
+    createdAt: '2025-01-01T00:00:00.000Z',
+  },
+];
 
 export interface ChallengeSquare {
   index: number;
@@ -182,6 +232,8 @@ export interface WhatsAppAlertSettings {
 export interface AppData {
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
+  wallets: WalletAccount[];
+  transfers: WalletTransfer[];
   challenges: SavingsChallenge[];
   reflections: Record<string, MonthlyReflection>;
   whatsapp: WhatsAppAlertSettings;
@@ -203,6 +255,8 @@ export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppAlertSettings = {
 export const EMPTY_APP_DATA: AppData = {
   incomes: [],
   expenses: [],
+  wallets: DEFAULT_WALLETS.map((w) => ({ ...w })),
+  transfers: [],
   challenges: [],
   reflections: {},
   whatsapp: DEFAULT_WHATSAPP_SETTINGS,

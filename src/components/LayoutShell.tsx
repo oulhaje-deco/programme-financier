@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BarChart3,
   Bell,
+  Landmark,
   PieChart,
   PiggyBank,
   Receipt,
@@ -27,6 +28,7 @@ const SIDEBAR_ITEMS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'income', label: 'الدخل المتغير', subtitle: 'شحال دخلت اليوم؟', icon: Wallet },
+  { id: 'wallets', label: 'شحال عندي؟', subtitle: 'المحافظ والتحويل', icon: Landmark },
   { id: 'split', label: 'تقسيم الدخل', subtitle: 'فين غادي يمشي دخلي؟', icon: PieChart },
   { id: 'expenses', label: 'النفقات اليومية', subtitle: 'شنو صرفت اليوم؟', icon: Receipt },
   { id: 'reports', label: 'التقارير', subtitle: 'واش غادي مزيان؟', icon: BarChart3 },
@@ -151,6 +153,41 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
       {/* Main Content Area with Thin Gold Frame on Every Page */}
       <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-7 pb-20 lg:pb-8">
         <div className="max-w-5xl mx-auto gold-frame rounded-2xl bg-[#F9F4EB] p-4 sm:p-6 lg:p-8 min-h-[calc(100vh-8rem)] lg:min-h-[calc(100vh-3.5rem)] relative">
+          {/* Top Switcher between المداخيل and شحال عندي؟ */}
+          <div
+            role="tablist"
+            aria-label="التنقل بين المداخيل وشحال عندي"
+            className="mb-6 grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#EFE2C6]/65 border border-[#C9A86A]/55 max-w-md"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activePage === 'income'}
+              onClick={() => onNavigate('income')}
+              className={`min-h-[42px] px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                activePage === 'income'
+                  ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                  : 'text-[#0F3D2E] hover:bg-[#FFFDF9]/80'
+              }`}
+            >
+              <Wallet className="w-4 h-4 shrink-0" />
+              <span>المداخيل</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activePage === 'wallets'}
+              onClick={() => onNavigate('wallets')}
+              className={`min-h-[42px] px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                activePage === 'wallets'
+                  ? 'bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A]'
+                  : 'text-[#0F3D2E] hover:bg-[#FFFDF9]/80'
+              }`}
+            >
+              <Landmark className="w-4 h-4 shrink-0" />
+              <span>شحال عندي؟</span>
+            </button>
+          </div>
           {children}
         </div>
       </main>

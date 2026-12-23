@@ -7,6 +7,8 @@ import {
   IncomeEntry,
   SavingsChallenge,
   SplitRatios,
+  WalletAccount,
+  WalletTransfer,
 } from '../types';
 
 export const MOROCCAN_MONTHS = [
@@ -131,6 +133,86 @@ export function sumExpenses(entries: ExpenseEntry[]): number {
 
 export function round2(val: number): number {
   return Math.round(val * 100) / 100;
+}
+
+export interface WalletBalanceSummary {
+  wallet: WalletAccount;
+  balance: number;
+  incomeTotal: number;
+  expenseTotal: number;
+  transferIn: number;
+  transferOut: number;
+  transactionCount: number;
+  percentOfTotal: number;
+}
+
+export function calculateWalletBalances(
+  wallets: WalletAccount[],
+  incomes: IncomeEntry[],
+  expenses: ExpenseEntry[],
+  transfers: WalletTransfer[],
+): {
+  items: WalletBalanceSummary[];
+  totalBalance: number;
+  unlinkedIncomeTotal: number;
+  unlinkedExpenseTotal: number;
+} {
+  const walletIds = new Set(wallets.map((w) => w.id));
+
+  const rawItems = wallets.map((wallet) => {
+    const walletIncomes = incomes.filter((i) => i.walletId === wallet.id);
+    const walletExpenses = expenses.filter((e) => e.walletId === wallet.id);
+    const walletTransfersIn = transfers.filter((t) => t.toWalletId === wallet.id);
+    const walletTransfersOut = transfers.filter((t) => t.fromWalletId === wallet.id);
+
+    const incomeTotal = round2(sumIncome(walletIncomes));
+    const expenseTotal = round2(sumExpenses(walletExpenses));
+    const transferIn = round2(walletTransfersIn.reduce((s, t) => s + t.amount, 0));
+    const transferOut = round2(walletTransfersOut.reduce((s, t) => s + t.amount, 0));
+    const balance = round2(
+      wallet.initialBalance + incomeTotal - expenseTotal + transferIn - transferOut,
+    );
+    const transactionCount =
+      walletIncomes.length +
+      walletExpenses.length +
+      walletTransfersIn.length +
+      walletTransfersOut.length;
+
+    return {
+      wallet,
+      balance,
+      incomeTotal,
+      expenseTotal,
+      transferIn,
+      transferOut,
+      transactionCount,
+    };
+  });
+
+  const totalBalance = round2(rawItems.reduce((sum, item) => sum + item.balance, 0));
+  const positiveSum = rawItems.reduce((sum, item) => sum + Math.max(0, item.balance), 0);
+
+  const items: WalletBalanceSummary[] = rawItems.map((item) => ({
+    ...item,
+    percentOfTotal:
+      positiveSum > 0 && item.balance > 0
+        ? round2((item.balance / positiveSum) * 100)
+        : 0,
+  }));
+
+  const unlinkedIncomeTotal = round2(
+    sumIncome(incomes.filter((i) => !i.walletId || !walletIds.has(i.walletId))),
+  );
+  const unlinkedExpenseTotal = round2(
+    sumExpenses(expenses.filter((e) => !e.walletId || !walletIds.has(e.walletId))),
+  );
+
+  return {
+    items,
+    totalBalance,
+    unlinkedIncomeTotal,
+    unlinkedExpenseTotal,
+  };
 }
 
 export interface CategorySummary {

@@ -7,6 +7,8 @@ import {
   PageId,
   SavingsChallenge,
   SplitRatios,
+  WalletAccount,
+  WalletTransfer,
   WhatsAppAlertSettings,
 } from './types';
 import {
@@ -24,6 +26,7 @@ import {
 } from './utils/storage';
 import { LayoutShell } from './components/LayoutShell';
 import { IncomePage } from './components/IncomePage';
+import { WalletsPage } from './components/WalletsPage';
 import { SplitPage } from './components/SplitPage';
 import { ExpensesPage } from './components/ExpensesPage';
 import { ReportsPage } from './components/ReportsPage';
@@ -134,6 +137,73 @@ export default function App() {
       expenses: prev.expenses.filter((e) => e.id !== id),
     }));
     notify('تم حذف المصروف');
+  };
+
+  const handleAddWallet = (input: {
+    name: string;
+    initialBalance: number;
+    color: string;
+  }) => {
+    const newWallet: WalletAccount = {
+      id: makeId('wal'),
+      name: input.name,
+      initialBalance: input.initialBalance,
+      color: input.color,
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      wallets: [...prev.wallets, newWallet],
+    }));
+    notify(`تم إضافة محفظة «${newWallet.name}» بنجاح`);
+  };
+
+  const handleUpdateWallet = (
+    id: string,
+    input: { name: string; color: string },
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      wallets: prev.wallets.map((w) =>
+        w.id === id ? { ...w, name: input.name, color: input.color } : w,
+      ),
+    }));
+    notify('تم تحديث المحفظة بنجاح');
+  };
+
+  const handleDeleteWallet = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      wallets: prev.wallets.filter((w) => w.id !== id),
+    }));
+    notify('تم مسح المحفظة');
+  };
+
+  const handleAddTransfer = (input: {
+    fromWalletId: string;
+    toWalletId: string;
+    amount: number;
+    date: string;
+    note: string;
+  }) => {
+    const newTransfer: WalletTransfer = {
+      id: makeId('tr'),
+      ...input,
+      createdAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      transfers: [newTransfer, ...prev.transfers],
+    }));
+    notify('تم التحويل بين المحافظ بنجاح');
+  };
+
+  const handleDeleteTransfer = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      transfers: prev.transfers.filter((t) => t.id !== id),
+    }));
+    notify('تم حذف التحويل');
   };
 
   const handleSaveReflection = (monthKey: string, note: string) => {
@@ -268,6 +338,7 @@ export default function App() {
       {activePage === 'income' && (
         <IncomePage
           incomes={data.incomes}
+          wallets={data.wallets}
           splitRatios={data.splitRatios}
           onAddIncome={handleAddIncome}
           onDeleteIncome={handleDeleteIncome}
@@ -277,6 +348,20 @@ export default function App() {
             handleNavigate('split');
           }}
           onLoadSampleData={handleLoadSampleData}
+        />
+      )}
+
+      {activePage === 'wallets' && (
+        <WalletsPage
+          wallets={data.wallets}
+          incomes={data.incomes}
+          expenses={data.expenses}
+          transfers={data.transfers}
+          onAddWallet={handleAddWallet}
+          onUpdateWallet={handleUpdateWallet}
+          onDeleteWallet={handleDeleteWallet}
+          onAddTransfer={handleAddTransfer}
+          onDeleteTransfer={handleDeleteTransfer}
         />
       )}
 
@@ -297,6 +382,7 @@ export default function App() {
         <ExpensesPage
           incomes={data.incomes}
           expenses={data.expenses}
+          wallets={data.wallets}
           splitRatios={data.splitRatios}
           onAddExpense={handleAddExpense}
           onDeleteExpense={handleDeleteExpense}

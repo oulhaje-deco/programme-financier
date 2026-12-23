@@ -2,9 +2,12 @@ import {
   AppData,
   CATEGORIES,
   DEFAULT_SPLIT_RATIOS,
+  DEFAULT_WALLETS,
   DEFAULT_WHATSAPP_SETTINGS,
   EMPTY_APP_DATA,
   SplitRatios,
+  WalletAccount,
+  WalletTransfer,
 } from '../types';
 import {
   addDaysToISO,
@@ -29,6 +32,67 @@ function normalizeSplitRatios(input?: Partial<SplitRatios>): SplitRatios {
   return Math.abs(sum - 100) <= 0.01 ? next : { ...DEFAULT_SPLIT_RATIOS };
 }
 
+function normalizeWallets(input?: unknown): WalletAccount[] {
+  if (!Array.isArray(input) || input.length === 0) {
+    return DEFAULT_WALLETS.map((w) => ({ ...w }));
+  }
+  const cleaned: WalletAccount[] = [];
+  const seen = new Set<string>();
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue;
+    const raw = item as Partial<WalletAccount>;
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : '';
+    const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : '';
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    const initialBalance = Number(raw.initialBalance);
+    cleaned.push({
+      id,
+      name,
+      initialBalance: Number.isFinite(initialBalance) ? initialBalance : 0,
+      color: typeof raw.color === 'string' && raw.color.startsWith('#') ? raw.color : '#0F3D2E',
+      isDefault: Boolean(raw.isDefault),
+      createdAt:
+        typeof raw.createdAt === 'string' && raw.createdAt
+          ? raw.createdAt
+          : '2025-01-01T00:00:00.000Z',
+    });
+  }
+  return cleaned.length > 0 ? cleaned : DEFAULT_WALLETS.map((w) => ({ ...w }));
+}
+
+function normalizeTransfers(input?: unknown): WalletTransfer[] {
+  if (!Array.isArray(input)) return [];
+  const cleaned: WalletTransfer[] = [];
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue;
+    const raw = item as Partial<WalletTransfer>;
+    const amount = Number(raw.amount);
+    if (
+      typeof raw.id !== 'string' ||
+      typeof raw.fromWalletId !== 'string' ||
+      typeof raw.toWalletId !== 'string' ||
+      !Number.isFinite(amount) ||
+      amount <= 0
+    ) {
+      continue;
+    }
+    cleaned.push({
+      id: raw.id,
+      fromWalletId: raw.fromWalletId,
+      toWalletId: raw.toWalletId,
+      amount,
+      date: typeof raw.date === 'string' && raw.date ? raw.date : getTodayISO(),
+      note: typeof raw.note === 'string' ? raw.note : '',
+      createdAt:
+        typeof raw.createdAt === 'string' && raw.createdAt
+          ? raw.createdAt
+          : new Date().toISOString(),
+    });
+  }
+  return cleaned;
+}
+
 const STORAGE_KEY = 'barnamaji_mali_v1';
 
 export function loadAppData(): AppData {
@@ -39,6 +103,8 @@ export function loadAppData(): AppData {
     return {
       incomes: Array.isArray(parsed.incomes) ? parsed.incomes : [],
       expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+      wallets: normalizeWallets(parsed.wallets),
+      transfers: normalizeTransfers(parsed.transfers),
       challenges: Array.isArray(parsed.challenges) ? parsed.challenges : [],
       reflections:
         parsed.reflections && typeof parsed.reflections === 'object'
@@ -87,6 +153,8 @@ export function parseBackupJson(rawText: string): AppData | null {
     return {
       incomes: parsed.incomes,
       expenses: parsed.expenses,
+      wallets: normalizeWallets(parsed.wallets),
+      transfers: normalizeTransfers(parsed.transfers),
       challenges: Array.isArray(parsed.challenges) ? parsed.challenges : [],
       reflections:
         parsed.reflections && typeof parsed.reflections === 'object'
@@ -123,6 +191,7 @@ export function createSampleFreelanceData(): AppData {
         date: today,
         amount: 300,
         source: 'daily',
+        walletId: 'cash',
         note: 'مياوم - خدمة سريعة',
         createdAt: new Date().toISOString(),
       },
@@ -131,6 +200,7 @@ export function createSampleFreelanceData(): AppData {
         date: `${thisMonth}-05`,
         amount: 1000,
         source: 'service',
+        walletId: 'bank',
         note: 'تسليم خدمة للزبون',
         createdAt: new Date().toISOString(),
       },
@@ -139,6 +209,7 @@ export function createSampleFreelanceData(): AppData {
         date: `${thisMonth}-12`,
         amount: 2700,
         source: 'project',
+        walletId: 'bank',
         note: 'دفعة من مشروع',
         createdAt: new Date().toISOString(),
       },
@@ -147,6 +218,7 @@ export function createSampleFreelanceData(): AppData {
         date: `${prevMonth}-18`,
         amount: 8000,
         source: 'project',
+        walletId: 'bank',
         note: 'شهر طالع - مشروع كبير',
         createdAt: new Date().toISOString(),
       },
@@ -155,6 +227,7 @@ export function createSampleFreelanceData(): AppData {
         date: `${twoMonthsAgo}-14`,
         amount: 3000,
         source: 'daily',
+        walletId: 'cash',
         note: 'شهر هابط',
         createdAt: new Date().toISOString(),
       },
@@ -166,6 +239,7 @@ export function createSampleFreelanceData(): AppData {
         title: 'تقدية والماكلة',
         amount: 120,
         category: 'essentials',
+        walletId: 'cash',
         note: '',
         createdAt: new Date().toISOString(),
       },
@@ -175,6 +249,7 @@ export function createSampleFreelanceData(): AppData {
         title: 'كرا وفواتير الماء والضو',
         amount: 1850,
         category: 'essentials',
+        walletId: 'bank',
         note: '',
         createdAt: new Date().toISOString(),
       },
@@ -184,6 +259,7 @@ export function createSampleFreelanceData(): AppData {
         title: 'انترنت ونقل',
         amount: 230,
         category: 'essentials',
+        walletId: 'cash',
         note: '',
         createdAt: new Date().toISOString(),
       },
@@ -193,6 +269,7 @@ export function createSampleFreelanceData(): AppData {
         title: 'قهوة وخروج',
         amount: 180,
         category: 'luxuries',
+        walletId: 'cash',
         note: '',
         createdAt: new Date().toISOString(),
       },
@@ -202,6 +279,7 @@ export function createSampleFreelanceData(): AppData {
         title: 'صدقة',
         amount: 200,
         category: 'charity',
+        walletId: 'cash',
         note: '',
         createdAt: new Date().toISOString(),
       },
@@ -211,6 +289,7 @@ export function createSampleFreelanceData(): AppData {
         title: 'مصاريف أساسية',
         amount: 3600,
         category: 'essentials',
+        walletId: 'bank',
         note: '',
         createdAt: new Date().toISOString(),
       },
@@ -220,7 +299,23 @@ export function createSampleFreelanceData(): AppData {
         title: 'مصاريف أساسية',
         amount: 1600,
         category: 'essentials',
+        walletId: 'cash',
         note: '',
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    wallets: DEFAULT_WALLETS.map((w) => ({
+      ...w,
+      initialBalance: w.id === 'cash' ? 400 : 1200,
+    })),
+    transfers: [
+      {
+        id: 'tr-s1',
+        fromWalletId: 'bank',
+        toWalletId: 'cash',
+        amount: 500,
+        date: `${thisMonth}-08`,
+        note: 'سحب كاش للمصاريف',
         createdAt: new Date().toISOString(),
       },
     ],
