@@ -23,6 +23,7 @@ import {
   setDisplayPrefs,
 } from './utils/finance';
 import { TRANSLATIONS, getLanguageDir } from './utils/i18n';
+import { getSystemPrefersDark, resolveIsDarkTheme } from './utils/theme';
 import { syncWhatsAppSchedule } from './utils/whatsappApi';
 import {
   createSampleFreelanceData,
@@ -57,6 +58,10 @@ export default function App() {
     const initial = loadAppData();
     return Boolean(initial.settings.security.pinEnabled);
   });
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    getSystemPrefersDark(),
+  );
+  const [themeNowTick, setThemeNowTick] = useState<number>(() => Date.now());
 
   // Synchronously apply display preferences so formatMoney works globally on every page
   setDisplayPrefs({
@@ -69,13 +74,48 @@ export default function App() {
     saveAppData(data);
   }, [data]);
 
-  // Sync language, direction, and dark/light theme on <html>
+  // Listen to phone system dark/light preference changes
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    setSystemPrefersDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Periodically check clock when auto theme uses manual schedule
+  useEffect(() => {
+    if (data.settings.theme !== 'auto' || data.settings.themeSchedule.followSystem) {
+      return;
+    }
+    setThemeNowTick(Date.now());
+    const id = window.setInterval(() => setThemeNowTick(Date.now()), 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setThemeNowTick(Date.now());
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [data.settings.theme, data.settings.themeSchedule.followSystem]);
+
+  const isDarkTheme = resolveIsDarkTheme(
+    data.settings,
+    new Date(themeNowTick),
+    systemPrefersDark,
+  );
+
+  // Sync language, direction, and resolved dark/light theme on <html>
   useEffect(() => {
     const lang = data.settings.language;
     document.documentElement.lang = lang;
     document.documentElement.dir = getLanguageDir(lang);
-    document.documentElement.classList.toggle('dark-theme', data.settings.theme === 'dark');
-  }, [data.settings.language, data.settings.theme]);
+    document.documentElement.classList.toggle('dark-theme', isDarkTheme);
+  }, [data.settings.language, isDarkTheme]);
 
   // Auto-lock when user leaves the app/tab
   useEffect(() => {
@@ -461,6 +501,13 @@ export default function App() {
     }));
   };
 
+  const handleToggleTheme = () => {
+    handleUpdateSettings((prev) => ({
+      ...prev,
+      theme: isDarkTheme ? 'light' : 'dark',
+    }));
+  };
+
   const handleResetAllData = () => {
     setData(EMPTY_APP_DATA);
     setIsLocked(false);
@@ -491,8 +538,10 @@ export default function App() {
       activePage={activePage}
       language={data.settings.language}
       hideAmounts={data.settings.security.hideAmounts}
+      isDarkTheme={isDarkTheme}
       onChangeLanguage={handleChangeLanguage}
       onToggleHideAmounts={handleToggleHideAmounts}
+      onToggleTheme={handleToggleTheme}
       onNavigate={handleNavigate}
       toast={toast}
       onDismissToast={() => setToast(null)}

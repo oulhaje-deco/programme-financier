@@ -100,7 +100,7 @@ function normalizeTransfers(input?: unknown): WalletTransfer[] {
 
 const VALID_LANGUAGES: AppLanguage[] = ['ar-ma', 'ar', 'fr', 'en', 'es'];
 const VALID_CURRENCIES: CurrencyCode[] = ['MAD', 'EUR', 'USD'];
-const VALID_THEMES: ThemeMode[] = ['light', 'dark'];
+const VALID_THEMES: ThemeMode[] = ['light', 'dark', 'auto'];
 
 function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
   const raw = input && typeof input === 'object' ? input : {};
@@ -117,6 +117,7 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
       ? raw.theme
       : DEFAULT_APP_SETTINGS.theme;
 
+  const rawSchedule = raw.themeSchedule ?? ({} as Partial<AppSettings['themeSchedule']>);
   const rawNotif = raw.notifications ?? ({} as Partial<AppSettings['notifications']>);
   const threshold = Number(rawNotif.largeExpenseThreshold);
   const rawSec = raw.security ?? ({} as Partial<AppSettings['security']>);
@@ -126,6 +127,19 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
     language,
     currency,
     theme,
+    themeSchedule: {
+      darkStart:
+        typeof rawSchedule.darkStart === 'string' &&
+        /^\d{2}:\d{2}$/.test(rawSchedule.darkStart)
+          ? rawSchedule.darkStart
+          : DEFAULT_APP_SETTINGS.themeSchedule.darkStart,
+      darkEnd:
+        typeof rawSchedule.darkEnd === 'string' &&
+        /^\d{2}:\d{2}$/.test(rawSchedule.darkEnd)
+          ? rawSchedule.darkEnd
+          : DEFAULT_APP_SETTINGS.themeSchedule.darkEnd,
+      followSystem: Boolean(rawSchedule.followSystem),
+    },
     notifications: {
       enabled: Boolean(rawNotif.enabled),
       onNewIncome:

@@ -6,11 +6,13 @@ import {
   EyeOff,
   Globe,
   Landmark,
+  Moon,
   PieChart,
   PiggyBank,
   Receipt,
   Scale,
   Settings,
+  Sun,
   Wallet,
 } from 'lucide-react';
 import { AppLanguage, PageId } from '../types';
@@ -26,8 +28,10 @@ interface LayoutShellProps {
   activePage: PageId;
   language: AppLanguage;
   hideAmounts: boolean;
+  isDarkTheme: boolean;
   onChangeLanguage: (lang: AppLanguage) => void;
   onToggleHideAmounts: () => void;
+  onToggleTheme: () => void;
   onNavigate: (page: PageId) => void;
   toast: string | null;
   onDismissToast: () => void;
@@ -38,8 +42,10 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
   activePage,
   language,
   hideAmounts,
+  isDarkTheme,
   onChangeLanguage,
   onToggleHideAmounts,
+  onToggleTheme,
   onNavigate,
   toast,
   onDismissToast,
@@ -166,6 +172,19 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           <PWAInstallButton variant="header" />
           <button
             type="button"
+            onClick={onToggleTheme}
+            aria-label={t.settings.themeToggleQuick}
+            title={t.settings.themeToggleQuick}
+            className="min-h-[34px] px-2 rounded-lg flex items-center justify-center border border-[#C9A86A]/65 text-[#F5ECDA] hover:bg-[#17523E] transition-colors shrink-0"
+          >
+            {isDarkTheme ? (
+              <Sun className="w-3.5 h-3.5 shrink-0 text-[#C9A86A]" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('alerts')}
             aria-label={t.navAlertsBtn}
             className={`min-h-[34px] px-2 rounded-lg flex items-center gap-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
@@ -251,6 +270,24 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
               </label>
 
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  aria-label={t.settings.themeToggleQuick}
+                  title={t.settings.themeToggleQuick}
+                  className={`min-h-[40px] w-10 rounded-xl border inline-flex items-center justify-center transition-colors shrink-0 ${
+                    isDarkTheme
+                      ? 'bg-[#0F3D2E] text-[#C9A86A] border-[#C9A86A]'
+                      : 'bg-[#FFFDF9] text-[#0F3D2E] border-[#C9A86A]/65 hover:bg-[#EFE2C6]/65'
+                  }`}
+                >
+                  {isDarkTheme ? (
+                    <Sun className="w-4 h-4" />
+                  ) : (
+                    <Moon className="w-4 h-4" />
+                  )}
+                </button>
+
                 <button
                   type="button"
                   onClick={onToggleHideAmounts}

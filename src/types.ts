@@ -232,7 +232,13 @@ export interface WhatsAppAlertSettings {
 
 export type AppLanguage = 'ar-ma' | 'ar' | 'fr' | 'en' | 'es';
 export type CurrencyCode = 'MAD' | 'EUR' | 'USD';
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'auto';
+
+export interface ThemeScheduleSettings {
+  darkStart: string; // HH:MM
+  darkEnd: string; // HH:MM
+  followSystem: boolean;
+}
 
 export interface NotificationSettings {
   enabled: boolean;
@@ -264,6 +270,7 @@ export interface AppSettings {
   language: AppLanguage;
   currency: CurrencyCode;
   theme: ThemeMode;
+  themeSchedule: ThemeScheduleSettings;
   notifications: NotificationSettings;
   security: SecuritySettings;
   backup: BackupSettings;
@@ -273,6 +280,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   language: 'ar-ma',
   currency: 'MAD',
   theme: 'light',
+  themeSchedule: {
+    darkStart: '19:00',
+    darkEnd: '07:00',
+    followSystem: false,
+  },
   notifications: {
     enabled: false,
     onNewIncome: true,
@@ -330,6 +342,7 @@ export const EMPTY_APP_DATA: AppData = {
   activeChallengeId: null,
   settings: {
     ...DEFAULT_APP_SETTINGS,
+    themeSchedule: { ...DEFAULT_APP_SETTINGS.themeSchedule },
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
     security: { ...DEFAULT_APP_SETTINGS.security },
     backup: { ...DEFAULT_APP_SETTINGS.backup },

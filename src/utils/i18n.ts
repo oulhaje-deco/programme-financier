@@ -126,6 +126,14 @@ export interface TranslationDict {
     themeLabel: string;
     themeLight: string;
     themeDark: string;
+    themeAuto: string;
+    themeDarkStart: string;
+    themeDarkEnd: string;
+    themeFollowSystem: string;
+    themeFollowSystemDesc: string;
+    themeNowDark: string;
+    themeNowLight: string;
+    themeToggleQuick: string;
     dangerTitle: string;
     dangerDesc: string;
     resetAll: string;
@@ -248,6 +256,14 @@ const AR_MA: TranslationDict = {
     themeLabel: 'المظهر',
     themeLight: 'فاتح',
     themeDark: 'مظلم',
+    themeAuto: 'تلقائي',
+    themeDarkStart: 'منين يبدا الوضع المظلم',
+    themeDarkEnd: 'منين يسالي و يرجع فاتح',
+    themeFollowSystem: 'على حساب نظام الهاتف',
+    themeFollowSystemDesc: 'إلا كان الهاتف مظلم، التطبيق يولي مظلم بوحدو.',
+    themeNowDark: 'الوضع الحالي: مظلم',
+    themeNowLight: 'الوضع الحالي: فاتح',
+    themeToggleQuick: 'تبديل المظهر فاتح / مظلم',
     dangerTitle: 'مسح جميع البيانات',
     dangerDesc: 'هاد العملية كتمسح المداخيل، النفقات، المحافظ والتحديات من هاد الجهاز نهائياً.',
     resetAll: 'مسح جميع البيانات',
@@ -370,6 +386,14 @@ const AR: TranslationDict = {
     themeLabel: 'المظهر',
     themeLight: 'فاتح',
     themeDark: 'داكن',
+    themeAuto: 'تلقائي',
+    themeDarkStart: 'بداية الوضع الداكن',
+    themeDarkEnd: 'نهاية الوضع الداكن والعودة للفاتح',
+    themeFollowSystem: 'حسب نظام الهاتف',
+    themeFollowSystemDesc: 'إذا كان الهاتف داكناً يصبح التطبيق داكناً تلقائياً.',
+    themeNowDark: 'الوضع الحالي: داكن',
+    themeNowLight: 'الوضع الحالي: فاتح',
+    themeToggleQuick: 'تبديل المظهر فاتح / داكن',
     dangerTitle: 'مسح جميع البيانات',
     dangerDesc: 'يمسح هذا الإجراء جميع السجلات والمحافظ والتحديات من هذا الجهاز نهائياً.',
     resetAll: 'مسح جميع البيانات',
@@ -492,6 +516,14 @@ const FR: TranslationDict = {
     themeLabel: 'Apparence',
     themeLight: 'Clair',
     themeDark: 'Sombre',
+    themeAuto: 'Automatique',
+    themeDarkStart: 'Début du mode sombre',
+    themeDarkEnd: 'Fin et retour au mode clair',
+    themeFollowSystem: 'Selon le système du téléphone',
+    themeFollowSystemDesc: 'Si le téléphone est sombre, l’application suit automatiquement.',
+    themeNowDark: 'Actuel : sombre',
+    themeNowLight: 'Actuel : clair',
+    themeToggleQuick: 'Changer thème clair / sombre',
     dangerTitle: 'Effacer toutes les données',
     dangerDesc: 'Supprime définitivement tous les revenus, dépenses, portefeuilles et défis de cet appareil.',
     resetAll: 'Tout effacer',
@@ -614,6 +646,14 @@ const EN: TranslationDict = {
     themeLabel: 'Appearance',
     themeLight: 'Light',
     themeDark: 'Dark',
+    themeAuto: 'Auto',
+    themeDarkStart: 'Dark mode starts at',
+    themeDarkEnd: 'Back to light mode at',
+    themeFollowSystem: 'Match phone system',
+    themeFollowSystemDesc: 'Automatically turns dark when your phone uses dark mode.',
+    themeNowDark: 'Currently: Dark',
+    themeNowLight: 'Currently: Light',
+    themeToggleQuick: 'Toggle light / dark theme',
     dangerTitle: 'Erase all data',
     dangerDesc: 'Permanently deletes all incomes, expenses, wallets, and challenges on this device.',
     resetAll: 'Erase all data',
@@ -736,6 +776,14 @@ const ES: TranslationDict = {
     themeLabel: 'Apariencia',
     themeLight: 'Claro',
     themeDark: 'Oscuro',
+    themeAuto: 'Automático',
+    themeDarkStart: 'Inicio del modo oscuro',
+    themeDarkEnd: 'Volver a modo claro',
+    themeFollowSystem: 'Según el sistema del teléfono',
+    themeFollowSystemDesc: 'Si el teléfono está oscuro, la app cambia automáticamente.',
+    themeNowDark: 'Actual: oscuro',
+    themeNowLight: 'Actual: claro',
+    themeToggleQuick: 'Cambiar tema claro / oscuro',
     dangerTitle: 'Borrar todos los datos',
     dangerDesc: 'Elimina definitivamente ingresos, gastos, carteras y retos de este dispositivo.',
     resetAll: 'Borrar todo',

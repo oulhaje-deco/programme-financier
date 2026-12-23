@@ -13,6 +13,7 @@ import {
   Lock,
   Moon,
   ShieldCheck,
+  Smartphone,
   Sun,
   Trash2,
   Upload,
@@ -30,6 +31,7 @@ import {
   hashPin,
   isBiometricSupported,
 } from '../utils/security';
+import { resolveIsDarkTheme } from '../utils/theme';
 import { exportBackupJson, parseBackupJson } from '../utils/storage';
 
 interface SettingsPageProps {
@@ -745,23 +747,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
 
         {/* Theme */}
-        <div className="space-y-2 pt-3 border-t gold-divider">
-          <span className="block text-xs font-semibold text-[#0F3D2E]">
-            {s.themeLabel}
-          </span>
-          <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-3 pt-3 border-t gold-divider">
+          <div className="flex items-center justify-between gap-2">
+            <span className="block text-xs font-semibold text-[#0F3D2E]">
+              {s.themeLabel}
+            </span>
+            <span className="text-[11px] font-semibold text-[#9E7B3B]">
+              {resolveIsDarkTheme(settings) ? s.themeNowDark : s.themeNowLight}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() =>
                 onUpdateSettings((prev) => ({ ...prev, theme: 'light' }))
               }
-              className={`min-h-[44px] px-4 rounded-xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
+              className={`min-h-[44px] px-2.5 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 settings.theme === 'light'
                   ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
                   : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
               }`}
             >
-              <Sun className="w-4 h-4" />
+              <Sun className="w-4 h-4 shrink-0" />
               <span>{s.themeLight}</span>
             </button>
             <button
@@ -769,16 +777,119 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               onClick={() =>
                 onUpdateSettings((prev) => ({ ...prev, theme: 'dark' }))
               }
-              className={`min-h-[44px] px-4 rounded-xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
+              className={`min-h-[44px] px-2.5 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 settings.theme === 'dark'
                   ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
                   : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
               }`}
             >
-              <Moon className="w-4 h-4" />
+              <Moon className="w-4 h-4 shrink-0" />
               <span>{s.themeDark}</span>
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings((prev) => ({ ...prev, theme: 'auto' }))
+              }
+              className={`min-h-[44px] px-2.5 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                settings.theme === 'auto'
+                  ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                  : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
+              }`}
+            >
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>{s.themeAuto}</span>
+            </button>
           </div>
+
+          {settings.theme === 'auto' && (
+            <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 p-4 space-y-4">
+              {/* Follow Phone System Toggle */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Smartphone className="w-4 h-4 text-[#9E7B3B] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-bold text-[#0F3D2E]">
+                      {s.themeFollowSystem}
+                    </p>
+                    <p className="text-xs text-[#5C6B64] mt-0.5">
+                      {s.themeFollowSystemDesc}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.themeSchedule.followSystem}
+                  onClick={() =>
+                    onUpdateSettings((prev) => ({
+                      ...prev,
+                      themeSchedule: {
+                        ...prev.themeSchedule,
+                        followSystem: !prev.themeSchedule.followSystem,
+                      },
+                    }))
+                  }
+                  className={`min-h-[36px] px-3.5 rounded-xl border text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                    settings.themeSchedule.followSystem
+                      ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
+                      : 'bg-[#FFFDF9] text-[#5C6B64] border-[#C9A86A]/55 hover:bg-[#EFE2C6]/65'
+                  }`}
+                >
+                  {settings.themeSchedule.followSystem ? t.on : t.off}
+                </button>
+              </div>
+
+              {/* Manual Dark/Light Time Schedule */}
+              <div
+                className={`grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t gold-divider transition-opacity ${
+                  settings.themeSchedule.followSystem ? 'opacity-50' : 'opacity-100'
+                }`}
+              >
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
+                    {s.themeDarkStart}
+                  </span>
+                  <input
+                    type="time"
+                    disabled={settings.themeSchedule.followSystem}
+                    value={settings.themeSchedule.darkStart}
+                    onChange={(e) =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        themeSchedule: {
+                          ...prev.themeSchedule,
+                          darkStart: e.target.value || '19:00',
+                        },
+                      }))
+                    }
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-bold tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40 disabled:cursor-not-allowed"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
+                    {s.themeDarkEnd}
+                  </span>
+                  <input
+                    type="time"
+                    disabled={settings.themeSchedule.followSystem}
+                    value={settings.themeSchedule.darkEnd}
+                    onChange={(e) =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        themeSchedule: {
+                          ...prev.themeSchedule,
+                          darkEnd: e.target.value || '07:00',
+                        },
+                      }))
+                    }
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-bold tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40 disabled:cursor-not-allowed"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Erase All Data */}
