@@ -18,6 +18,7 @@ import {
   sumIncome,
 } from '../utils/finance';
 import { TRANSLATIONS, getLanguageDir } from '../utils/i18n';
+import { getPageStrings } from '../utils/locales';
 import {
   WA_EVENT_LIST,
   buildWaEventMessage,
@@ -43,8 +44,12 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
 }) => {
   const { settings, whatsapp, incomes, expenses } = data;
   const waEvents = settings.waEvents;
-  const t = TRANSLATIONS[settings.language];
-  const isRtl = getLanguageDir(settings.language) === 'rtl';
+  const language = settings.language;
+  const t = TRANSLATIONS[language];
+  const p = getPageStrings(language);
+  const s = p.alertSettings;
+  const c = p.common;
+  const isRtl = getLanguageDir(language) === 'rtl';
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
 
   const [paymentTitleInput, setPaymentTitleInput] = useState(waEvents.paymentDueTitle);
@@ -100,38 +105,42 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
 
   const handleTestWhatsApp = () => {
     if (!hasPhone) {
-      onNotify('عافاك دخل رقم WhatsApp ديالك أولاً فـ الإعدادات (مثلاً 2126XXXXXXXX)');
+      onNotify(s.missingPhoneToast);
       return;
     }
-    const msg = buildWaEventMessage('test');
+    const msg = buildWaEventMessage('test', {}, language);
     const url = buildWaMeUrl(normalizedPhone, msg);
     openWaMeLink(url);
-    onNotify('تم فتح رابط WhatsApp للتجربة');
+    onNotify(s.testOpenedToast);
   };
 
   const handleSendSummary = (period: 'daily' | 'weekly') => {
     if (!waEvents.dailyWeeklySummary) {
-      onNotify('فعّل اختيار «ملخص يومي / أسبوعي» أولاً');
+      onNotify(s.enableSummaryFirst);
       return;
     }
     if (!hasPhone) {
-      onNotify('عافاك دخل رقم WhatsApp ديالك أولاً فـ الإعدادات');
+      onNotify(s.missingPhoneToast);
       return;
     }
     const isWeekly = period === 'weekly';
-    const msg = buildWaEventMessage('dailyWeeklySummary', {
-      summaryPeriod: period,
-      summaryIncome: formatMoney(isWeekly ? summaryStats.weekInc : summaryStats.todayInc),
-      summaryExpenses: formatMoney(isWeekly ? summaryStats.weekExp : summaryStats.todayExp),
-      summaryNet: formatMoney(isWeekly ? summaryStats.weekNet : summaryStats.todayNet),
-    });
+    const msg = buildWaEventMessage(
+      'dailyWeeklySummary',
+      {
+        summaryPeriod: period,
+        summaryIncome: formatMoney(isWeekly ? summaryStats.weekInc : summaryStats.todayInc),
+        summaryExpenses: formatMoney(isWeekly ? summaryStats.weekExp : summaryStats.todayExp),
+        summaryNet: formatMoney(isWeekly ? summaryStats.weekNet : summaryStats.todayNet),
+      },
+      language,
+    );
     const url = buildWaMeUrl(normalizedPhone, msg);
     openWaMeLink(url);
-    onNotify(isWeekly ? 'تم فتح ملخص السيمانة فـ WhatsApp' : 'تم فتح ملخص اليوم فـ WhatsApp');
+    onNotify(isWeekly ? s.weeklyOpenedToast : s.dailyOpenedToast);
   };
 
   const testUrl = hasPhone
-    ? buildWaMeUrl(normalizedPhone, buildWaEventMessage('test'))
+    ? buildWaMeUrl(normalizedPhone, buildWaEventMessage('test', {}, language))
     : '';
 
   return (
@@ -140,10 +149,10 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b gold-divider">
         <div>
           <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
-            تنبيهات فورية عبر رابط wa.me · بلا API وبلا تعقيد
+            {s.eyebrow}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E]">
-            إعدادات التنبيهات
+            {s.title}
           </h1>
         </div>
         <button
@@ -165,10 +174,10 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
             </div>
             <div>
               <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-                رقم WhatsApp ديالي
+                {s.phoneTitle}
               </h2>
               <p className="text-xs text-[#5C6B64] mt-0.5 tabular-nums" dir="ltr">
-                {hasPhone ? normalizedPhone : 'مازال ما دخلتيش الرقم (2126XXXXXXXX)'}
+                {hasPhone ? normalizedPhone : s.phoneEmpty}
               </p>
             </div>
           </div>
@@ -179,11 +188,11 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                 href={testUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() => onNotify('تم فتح رابط WhatsApp للتجربة')}
+                onClick={() => onNotify(s.testOpenedToast)}
                 className="min-h-[42px] px-4 rounded-xl gold-button inline-flex items-center justify-center gap-2 text-xs sm:text-sm whitespace-nowrap"
               >
                 <ExternalLink className="w-4 h-4" />
-                <span>جرب في WhatsApp</span>
+                <span>{s.testBtn}</span>
               </a>
             ) : (
               <button
@@ -192,7 +201,7 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                 className="min-h-[42px] px-4 rounded-xl gold-button inline-flex items-center justify-center gap-2 text-xs sm:text-sm whitespace-nowrap"
               >
                 <ExternalLink className="w-4 h-4" />
-                <span>جرب في WhatsApp</span>
+                <span>{s.testBtn}</span>
               </button>
             )}
 
@@ -202,17 +211,17 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
               className="min-h-[42px] px-3.5 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
             >
               <Settings className="w-4 h-4" />
-              <span>تغيير الرقم</span>
+              <span>{s.changePhoneBtn}</span>
             </button>
           </div>
         </div>
 
         <p className="text-xs text-[#5C6B64] bg-[#F9F4EB] border border-[#C9A86A]/45 rounded-xl px-3.5 py-2.5 leading-relaxed">
-          ملي كيوقع أي حدث مفعّل هنا، التطبيق كيفتح WhatsApp أوتوماتيك بالرابط{' '}
+          {s.infoPre}{' '}
           <span className="font-semibold text-[#0F3D2E]" dir="ltr">
             wa.me/{hasPhone ? normalizedPhone : '2126XXXXXXXX'}
           </span>{' '}
-          وبالرسالة جاهزة — غير كتكليكي إرسال. وإلا كان الزر مطفي (OFF)، ما كيتفتحش WhatsApp نهائياً.
+          {s.infoPost}
         </p>
       </section>
 
@@ -221,13 +230,14 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
         <div className="flex items-center gap-2">
           <BellRing className="w-5 h-5 text-[#9E7B3B]" />
           <h2 className="font-display text-xl font-bold text-[#0F3D2E]">
-            اختار الأحداث اللي بغيتي تنبهك فـ WhatsApp
+            {s.eventsTitle}
           </h2>
         </div>
 
         <div className="space-y-3">
           {WA_EVENT_LIST.map((ev) => {
             const enabled = Boolean(waEvents[ev.id]);
+            const evLocale = s.events[ev.id];
             return (
               <div
                 key={ev.id}
@@ -236,10 +246,10 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="font-display text-base font-bold text-[#0F3D2E]">
-                      {ev.title}
+                      {evLocale.title}
                     </h3>
                     <p className="text-xs text-[#5C6B64] mt-0.5 leading-relaxed">
-                      {ev.description}
+                      {evLocale.description}
                     </p>
                   </div>
 
@@ -247,7 +257,7 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={enabled}
-                    aria-label={ev.title}
+                    aria-label={evLocale.title}
                     onClick={() => handleToggleEvent(ev.id)}
                     className={`min-h-[38px] min-w-[74px] px-3.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                       enabled
@@ -259,12 +269,11 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                   </button>
                 </div>
 
-                {/* Extra inputs for paymentDue */}
                 {ev.id === 'paymentDue' && enabled && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t gold-divider">
                     <label className="block">
                       <span className="block text-[11px] font-semibold text-[#0F3D2E] mb-1">
-                        سمية الدفع
+                        {s.paymentTitleLabel}
                       </span>
                       <input
                         type="text"
@@ -280,13 +289,13 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                             },
                           }));
                         }}
-                        placeholder="مثلاً: الكرا، الانترنت..."
+                        placeholder={s.paymentTitlePlaceholder}
                         className="w-full min-h-[40px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] text-xs font-medium focus:outline-none focus:border-[#0F3D2E]"
                       />
                     </label>
                     <label className="block">
                       <span className="block text-[11px] font-semibold text-[#0F3D2E] mb-1">
-                        المبلغ (اختياري)
+                        {s.paymentAmountLabel}
                       </span>
                       <input
                         type="number"
@@ -305,13 +314,13 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                             },
                           }));
                         }}
-                        placeholder="مثلاً: 1500"
+                        placeholder="1500"
                         className="w-full min-h-[40px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] text-xs font-bold tabular-nums focus:outline-none focus:border-[#0F3D2E]"
                       />
                     </label>
                     <label className="block">
                       <span className="block text-[11px] font-semibold text-[#0F3D2E] mb-1">
-                        تاريخ الاستحقاق
+                        {s.paymentDateLabel}
                       </span>
                       <input
                         type="date"
@@ -333,18 +342,18 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                     </label>
                     {waEvents.paymentDueDate && (
                       <p className="sm:col-span-3 text-[11px] text-[#9E7B3B]">
-                        سيتم التذكير تلقائياً قبل موعد {formatDateDisplay(waEvents.paymentDueDate)} بـ 3 أيام أو أقل.
+                        {s.paymentHintPre} {formatDateDisplay(waEvents.paymentDueDate)}{' '}
+                        {s.paymentHintPost}
                       </p>
                     )}
                   </div>
                 )}
 
-                {/* Extra input for financialGoal */}
                 {ev.id === 'financialGoal' && enabled && (
                   <div className="pt-3 border-t gold-divider flex flex-col sm:flex-row sm:items-end gap-3">
                     <label className="block flex-1 max-w-xs">
                       <span className="block text-[11px] font-semibold text-[#0F3D2E] mb-1">
-                        مبلغ الهدف المالي (درهم)
+                        {s.goalAmountLabel} ({c.currencyUnit})
                       </span>
                       <input
                         type="number"
@@ -364,17 +373,14 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                             },
                           }));
                         }}
-                        placeholder="مثلاً: 10000"
+                        placeholder="10000"
                         className="w-full min-h-[40px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] text-xs font-bold tabular-nums focus:outline-none focus:border-[#0F3D2E]"
                       />
                     </label>
-                    <p className="text-[11px] text-[#5C6B64] pb-2">
-                      ملي يوصل مجموع صافي أموالك أو مدخراتك لهاد الهدف، كيتفتح WhatsApp برسالة تهنئة.
-                    </p>
+                    <p className="text-[11px] text-[#5C6B64] pb-2">{s.goalHint}</p>
                   </div>
                 )}
 
-                {/* Instant buttons for dailyWeeklySummary */}
                 {ev.id === 'dailyWeeklySummary' && enabled && (
                   <div className="pt-3 border-t gold-divider flex flex-wrap items-center gap-2">
                     <button
@@ -383,7 +389,7 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                       className="min-h-[38px] px-3.5 rounded-xl bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#17523E] transition-colors"
                     >
                       <ExternalLink className="w-3.5 h-3.5 text-[#C9A86A]" />
-                      <span>إرسال ملخص اليوم</span>
+                      <span>{s.sendDailyBtn}</span>
                     </button>
                     <button
                       type="button"
@@ -391,7 +397,7 @@ export const AlertSettingsPage: React.FC<AlertSettingsPageProps> = ({
                       className="min-h-[38px] px-3.5 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      <span>إرسال ملخص الأسبوع</span>
+                      <span>{s.sendWeeklyBtn}</span>
                     </button>
                   </div>
                 )}

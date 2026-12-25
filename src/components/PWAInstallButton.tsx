@@ -1,13 +1,18 @@
 import React, { useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { AppLanguage } from '../types';
+import { getLanguageDir, TRANSLATIONS } from '../utils/i18n';
+import { getPageStrings } from '../utils/locales';
 
 interface PWAInstallButtonProps {
   variant?: 'sidebar' | 'header' | 'card';
+  language?: AppLanguage;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'sidebar',
+  language = 'ar-ma',
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
@@ -15,6 +20,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   if (isInstalled) {
     return null;
   }
+
+  const s = getPageStrings(language).common;
+  const t = TRANSLATIONS[language];
+  const dir = getLanguageDir(language);
 
   const handleClick = async () => {
     if (isInstallable) {
@@ -26,7 +35,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const buttonClass =
     variant === 'header'
-      ? 'min-h-[36px] px-2.5 rounded-lg border border-[#C9A86A]/70 bg-[#C9A86A]/15 text-[#F5ECDA] hover:bg-[#C9A86A] hover:text-[#0F3D2E] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0'
+      ? 'min-h-[34px] px-2 rounded-lg border border-[#C9A86A]/70 bg-[#C9A86A]/15 text-[#F5ECDA] hover:bg-[#C9A86A] hover:text-[#0F3D2E] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0'
       : variant === 'card'
       ? 'min-h-[44px] px-5 rounded-xl gold-button inline-flex items-center justify-center gap-2 text-sm whitespace-nowrap shrink-0'
       : 'w-full min-h-[40px] px-3.5 rounded-xl border border-[#C9A86A]/65 bg-[#0A2B20] text-[#F5ECDA] hover:bg-[#C9A86A] hover:text-[#0F3D2E] text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap';
@@ -36,12 +45,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={handleClick}
-        aria-label="Installer l'application"
+        aria-label={s.installApp}
         className={buttonClass}
-        dir="ltr"
+        dir={dir}
       >
         <Download className="w-4 h-4 shrink-0" />
-        <span>{variant === 'header' ? 'Installer' : "Installer l'application"}</span>
+        <span>{variant === 'header' ? s.installShort : s.installApp}</span>
       </button>
 
       {showGuide && (
@@ -54,7 +63,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         >
           <div
             className="w-full max-w-sm rounded-2xl bg-[#FFFDF9] border border-[#C9A86A] p-6 text-[#0F3D2E] shadow-xl space-y-4"
-            dir="ltr"
+            dir={dir}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -62,12 +71,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 id="pwa-install-title"
                 className="font-display text-lg font-bold text-[#0F3D2E]"
               >
-                Installer l'application
+                {s.installModalTitle}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                aria-label="Fermer"
+                aria-label={s.close}
                 className="p-1 rounded-lg text-[#5C6B64] hover:text-[#0F3D2E]"
               >
                 <X className="w-5 h-5" />
@@ -76,52 +85,50 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
             {isIOS ? (
               <div className="space-y-2.5 text-sm text-[#132A22] leading-relaxed">
-                <p>Pour installer l'application sur iPhone / iPad :</p>
+                <p>{s.installIosIntro}</p>
                 <ol className="space-y-1.5 text-[#5C6B64]">
                   <li className="flex flex-wrap items-center gap-1">
-                    <span>1. Appuyez sur le bouton</span>
+                    <span>{s.installIosStep1Pre}</span>
                     <strong className="text-[#0F3D2E] inline-flex items-center gap-1">
-                      Partager <Share className="w-3.5 h-3.5" />
+                      {s.installIosShare} <Share className="w-3.5 h-3.5" />
                     </strong>
-                    <span>dans Safari.</span>
+                    <span>{s.installIosStep1Post}</span>
                   </li>
                   <li>
-                    2. Faites défiler et choisissez{' '}
+                    {s.installIosStep2Pre}{' '}
                     <strong className="text-[#0F3D2E]">
-                      Sur l'écran d'accueil
+                      {s.installIosStep2Bold}
                     </strong>
-                    .
                   </li>
                   <li>
-                    3. Appuyez sur{' '}
-                    <strong className="text-[#0F3D2E]">Ajouter</strong>.
+                    {s.installIosStep3Pre}{' '}
+                    <strong className="text-[#0F3D2E]">{s.installIosStep3Bold}</strong>
                   </li>
                 </ol>
               </div>
             ) : (
               <div className="space-y-2.5 text-sm text-[#132A22] leading-relaxed">
                 <p>
-                  Pour installer <strong className="text-[#0F3D2E]">Finances</strong> sur
-                  votre téléphone ou ordinateur :
+                  {s.installOtherIntro}{' '}
+                  <strong className="text-[#0F3D2E]">{t.appName}</strong>
                 </p>
                 <ol className="space-y-1.5 text-[#5C6B64]">
                   <li>
-                    1. Ouvrez le menu de votre navigateur (<strong className="text-[#0F3D2E]">⋮</strong> ou icône d'installation dans la barre d'adresse).
+                    {s.installOtherStep1Pre} {s.installOtherStep1Post}
                   </li>
                   <li>
-                    2. Choisissez{' '}
+                    {s.installOtherStep2Pre}{' '}
                     <strong className="text-[#0F3D2E]">
-                      Installer l'application
+                      {s.installOtherStep2Bold1}
                     </strong>{' '}
-                    ou{' '}
+                    {s.installOtherStep2Or}{' '}
                     <strong className="text-[#0F3D2E]">
-                      Ajouter à l'écran d'accueil
+                      {s.installOtherStep2Bold2}
                     </strong>
-                    .
                   </li>
                 </ol>
                 <p className="text-xs text-[#9E7B3B]">
-                  Une fois installée, l'application fonctionne 100% hors connexion grâce à localStorage et au Service Worker.
+                  {s.installOfflineNote}
                 </p>
               </div>
             )}
@@ -131,7 +138,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               onClick={() => setShowGuide(false)}
               className="w-full min-h-[42px] rounded-xl gold-button text-sm"
             >
-              Compris
+              {s.installGotIt}
             </button>
           </div>
         </div>

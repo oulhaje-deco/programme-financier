@@ -7,13 +7,11 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { ExpenseEntry, IncomeEntry, PageId, SplitRatios } from '../types';
+import { AppLanguage, ExpenseEntry, IncomeEntry, PageId, SplitRatios } from '../types';
 import {
-  MOROCCAN_MONTHS,
   calculateCategoryBreakdown,
   calculateRespectedPercent,
   formatMoney,
-  formatMonthLabel,
   getCurrentMonthKey,
   getDaysInMonth,
   getMonthKey,
@@ -24,8 +22,10 @@ import {
   sumExpenses,
   sumIncome,
 } from '../utils/finance';
+import { getLocalizedMonthLabel, getPageStrings } from '../utils/locales';
 
 interface ReportsPageProps {
+  language: AppLanguage;
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
   splitRatios: SplitRatios;
@@ -33,11 +33,16 @@ interface ReportsPageProps {
 }
 
 export const ReportsPage: React.FC<ReportsPageProps> = ({
+  language,
   incomes,
   expenses,
   splitRatios,
   onNavigate,
 }) => {
+  const p = getPageStrings(language);
+  const s = p.reports;
+  const c = p.common;
+
   const today = getTodayISO();
   const currentMonth = getCurrentMonthKey();
   const currentYear = Number(today.slice(0, 4));
@@ -52,7 +57,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [focusedMonthIdx, setFocusedMonthIdx] = useState<number>(Number(currentMonth.slice(5, 7)) - 1);
 
-  // 1. Daily
   const todayIncome = useMemo(
     () => sumIncome(incomes.filter((i) => i.date === today)),
     [incomes, today],
@@ -62,7 +66,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     [expenses, today],
   );
 
-  // Current month totals (used for daily limit & monthly report)
   const monthIncomes = useMemo(
     () => incomes.filter((i) => getMonthKey(i.date) === currentMonth),
     [incomes, currentMonth],
@@ -78,7 +81,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   const dailyLimit = monthIncomeTotal > 0 ? round2(monthIncomeTotal / daysInMonth) : 0;
   const dailyRemaining = round2(dailyLimit - todayExpenses);
 
-  // 2. Weekly
   const weekIncome = useMemo(
     () => sumIncome(incomes.filter((i) => isInCurrentWeek(i.date, today))),
     [incomes, today],
@@ -91,7 +93,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   const weekOver = weekExpenses > weeklyLimit && weeklyLimit >= 0 && weekExpenses > 0;
   const weekDiff = round2(weekExpenses - weeklyLimit);
 
-  // 3. Monthly
   const breakdown = useMemo(
     () => calculateCategoryBreakdown(monthIncomeTotal, monthExpenses, splitRatios),
     [monthIncomeTotal, monthExpenses, splitRatios],
@@ -99,9 +100,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
   const monthSavingsPlanned = round2(monthIncomeTotal * (splitRatios.savings / 100));
   const respectedPercent = calculateRespectedPercent(monthIncomeTotal, breakdown);
 
-  // 4. Yearly & Monthly Comparison Chart
   const yearlyStats = useMemo(() => {
-    const monthly = MOROCCAN_MONTHS.map((name, idx) => {
+    const monthly = c.months.map((name, idx) => {
       const mStr = String(idx + 1).padStart(2, '0');
       const key = `${selectedYear}-${mStr}`;
       const inc = sumIncome(incomes.filter((i) => getMonthKey(i.date) === key));
@@ -117,8 +117,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       };
     });
 
-    const totalIncome = round2(monthly.reduce((s, m) => s + m.income, 0));
-    const totalExpenses = round2(monthly.reduce((s, m) => s + m.expenses, 0));
+    const totalIncome = round2(monthly.reduce((acc, m) => acc + m.income, 0));
+    const totalExpenses = round2(monthly.reduce((acc, m) => acc + m.expenses, 0));
     const totalSavings = round2(totalIncome * (splitRatios.savings / 100));
     const totalCharity = round2(totalIncome * (splitRatios.charity / 100));
     const activeMonths = monthly.filter((m) => m.income > 0);
@@ -133,7 +133,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       totalCharity,
       avgIncome,
     };
-  }, [incomes, expenses, selectedYear, splitRatios]);
+  }, [c.months, incomes, expenses, selectedYear, splitRatios]);
 
   const maxChartVal = Math.max(
     1000,
@@ -151,11 +151,11 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
   const handleExportCSV = () => {
     const header = [
-      'الشهر',
-      'الدخل (درهم)',
-      'الصرف (درهم)',
-      `الادخار المخطط ${splitRatios.savings}%`,
-      `الصدقة المخططة ${splitRatios.charity}%`,
+      s.csvHeaders[0],
+      `${s.csvHeaders[1]} (${c.currencyUnit})`,
+      `${s.csvHeaders[2]} (${c.currencyUnit})`,
+      `${s.csvHeaders[3]} ${splitRatios.savings}%`,
+      `${s.csvHeaders[4]} ${splitRatios.charity}%`,
     ];
     const rows = yearlyStats.monthly.map((m) => [
       `${m.name} ${selectedYear}`,
@@ -169,7 +169,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `taqrir-${selectedYear}.csv`;
+    a.download = `report-${selectedYear}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -178,14 +178,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* Header + Mobile Quick Switch to Reality Page */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b gold-divider">
         <div>
           <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
-            تتبع الدخل · التقارير
+            {s.eyebrow}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
-            واش غادي مزيان ولا لا؟
+            {s.title}
           </h1>
         </div>
 
@@ -196,7 +196,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             className="min-h-[40px] px-3.5 rounded-xl bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Scale className="w-4 h-4 text-[#C9A86A]" />
-            <span>النتيجة الحقيقية</span>
+            <span>{s.realityBtn}</span>
           </button>
           <button
             type="button"
@@ -204,40 +204,39 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             className="min-h-[40px] px-3.5 rounded-xl border border-[#C9A86A] text-[#0F3D2E] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/60 transition-colors whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            <span>تحميل CSV</span>
+            <span>{s.csvBtn}</span>
           </button>
         </div>
       </div>
 
       {/* 1 & 2: Daily & Weekly Reports */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        {/* Daily Report */}
         <div className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between border-b gold-divider pb-3">
             <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-              1. تقرير يومي
+              {s.dailyTitle}
             </h2>
-            <span className="text-xs text-[#5C6B64]">اليوم</span>
+            <span className="text-xs text-[#5C6B64]">{s.todayTag}</span>
           </div>
 
           <div className="space-y-3 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[#5C6B64]">دخلت اليوم</span>
+              <span className="text-[#5C6B64]">{s.incomeToday}</span>
               <span className="font-bold text-[#156E4B] tabular-nums">
                 {formatMoney(todayIncome)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#5C6B64]">صرفت اليوم</span>
+              <span className="text-[#5C6B64]">{s.expenseToday}</span>
               <span className="font-bold text-[#B42318] tabular-nums">
                 {formatMoney(todayExpenses)}
               </span>
             </div>
             <div className="flex items-center justify-between pt-3 border-t gold-divider">
               <div>
-                <span className="font-semibold text-[#0F3D2E] block">باقي ليا اليوم</span>
+                <span className="font-semibold text-[#0F3D2E] block">{s.remainingToday}</span>
                 <span className="text-[11px] text-[#5C6B64]">
-                  الحد اليومي: {formatMoney(dailyLimit)} (من دخل الشهر ÷ {daysInMonth} يوم)
+                  {s.dailyLimitPrefix} {formatMoney(dailyLimit)} ({daysInMonth} {c.days})
                 </span>
               </div>
               <span
@@ -251,30 +250,29 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
           </div>
         </div>
 
-        {/* Weekly Report */}
         <div className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between border-b gold-divider pb-3">
             <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-              2. تقرير أسبوعي
+              {s.weeklyTitle}
             </h2>
-            <span className="text-xs text-[#5C6B64]">هاد السيمانة</span>
+            <span className="text-xs text-[#5C6B64]">{s.thisWeekTag}</span>
           </div>
 
           <div className="space-y-3 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-[#5C6B64]">دخلت هاد السيمانة</span>
+              <span className="text-[#5C6B64]">{s.incomeWeek}</span>
               <span className="font-bold text-[#156E4B] tabular-nums">
                 {formatMoney(weekIncome)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#5C6B64]">صرفت هاد السيمانة</span>
+              <span className="text-[#5C6B64]">{s.expenseWeek}</span>
               <span className="font-bold text-[#132A22] tabular-nums">
                 {formatMoney(weekExpenses)}
               </span>
             </div>
             <div className="pt-3 border-t gold-divider flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#0F3D2E]">واش فت الحد ولا لا؟</span>
+              <span className="font-semibold text-[#0F3D2E]">{s.overLimitQ}</span>
               <span
                 className={`inline-flex items-center gap-1.5 font-bold text-sm ${
                   weekOver ? 'text-[#B42318]' : 'text-[#156E4B]'
@@ -283,12 +281,12 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 {weekOver ? (
                   <>
                     <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>نعم · زدتي {formatMoney(weekDiff)}</span>
+                    <span>{s.overLimitYes} {formatMoney(weekDiff)}</span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>لا · مازال مزيان</span>
+                    <span>{s.overLimitNo}</span>
                   </>
                 )}
               </span>
@@ -301,32 +299,32 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex items-center justify-between border-b gold-divider pb-3">
           <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-            3. تقرير شهري
+            {s.monthlyTitle}
           </h2>
-          <span className="text-xs text-[#5C6B64]">{formatMonthLabel(currentMonth)}</span>
+          <span className="text-xs text-[#5C6B64]">{getLocalizedMonthLabel(language, currentMonth)}</span>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <p className="text-xs text-[#5C6B64]">مجموع الدخل هاد الشهر</p>
+            <p className="text-xs text-[#5C6B64]">{s.monthIncome}</p>
             <p className="font-display text-xl font-bold text-[#0F3D2E] tabular-nums mt-1">
               {formatMoney(monthIncomeTotal)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#5C6B64]">مجموع الصرف هاد الشهر</p>
+            <p className="text-xs text-[#5C6B64]">{s.monthExpense}</p>
             <p className="font-display text-xl font-bold text-[#B42318] tabular-nums mt-1">
               {formatMoney(monthExpenseTotal)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#5C6B64]">مجموع الادخار هاد الشهر ({splitRatios.savings}%)</p>
+            <p className="text-xs text-[#5C6B64]">{s.monthSavings} ({splitRatios.savings}%)</p>
             <p className="font-display text-xl font-bold text-[#9E7B3B] tabular-nums mt-1">
               {formatMoney(monthSavingsPlanned)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#5C6B64]">النسبة اللي احترمتها</p>
+            <p className="text-xs text-[#5C6B64]">{s.respectedPct}</p>
             <p
               className={`font-display text-xl font-bold tabular-nums mt-1 ${
                 monthIncomeTotal === 0
@@ -346,12 +344,12 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
       <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b gold-divider pb-3">
           <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-            4. تقرير سنوي
+            {s.yearlyTitle}
           </h2>
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
-            aria-label="اختيار السنة"
+            aria-label={s.yearAria}
             className="min-h-[38px] px-3 rounded-lg bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] font-semibold text-sm tabular-nums"
           >
             {availableYears.map((yr) => (
@@ -364,45 +362,44 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="rounded-xl p-3.5 bg-[#0F3D2E] text-[#F9F4EB]">
-            <p className="text-xs text-[#E8D8B5]">مجموع الدخل فـ العام</p>
+            <p className="text-xs text-[#E8D8B5]">{s.yearIncome}</p>
             <p className="font-display text-lg sm:text-xl font-bold text-[#C9A86A] tabular-nums mt-1">
               {formatMoney(yearlyStats.totalIncome)}
             </p>
           </div>
           <div className="rounded-xl p-3.5 bg-[#F9F4EB] border border-[#C9A86A]/35">
-            <p className="text-xs text-[#5C6B64]">مجموع الادخار فـ العام</p>
+            <p className="text-xs text-[#5C6B64]">{s.yearSavings}</p>
             <p className="font-display text-lg sm:text-xl font-bold text-[#0F3D2E] tabular-nums mt-1">
               {formatMoney(yearlyStats.totalSavings)}
             </p>
           </div>
           <div className="rounded-xl p-3.5 bg-[#F9F4EB] border border-[#C9A86A]/35">
-            <p className="text-xs text-[#5C6B64]">مجموع الصدقة فـ العام</p>
+            <p className="text-xs text-[#5C6B64]">{s.yearCharity}</p>
             <p className="font-display text-lg sm:text-xl font-bold text-[#156E4B] tabular-nums mt-1">
               {formatMoney(yearlyStats.totalCharity)}
             </p>
           </div>
           <div className="rounded-xl p-3.5 bg-[#F9F4EB] border border-[#C9A86A]/35">
-            <p className="text-xs text-[#5C6B64]">مجموع الصرف فـ العام</p>
+            <p className="text-xs text-[#5C6B64]">{s.yearExpense}</p>
             <p className="font-display text-lg sm:text-xl font-bold text-[#B42318] tabular-nums mt-1">
               {formatMoney(yearlyStats.totalExpenses)}
             </p>
           </div>
         </div>
 
-        {/* Comparison Chart Between Months */}
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h3 className="font-display text-base font-bold text-[#0F3D2E]">
-              مقارنة بين الشهور ({selectedYear})
+              {s.chartTitle} ({selectedYear})
             </h3>
             <div className="flex items-center gap-4 text-xs text-[#5C6B64]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-sm bg-[#0F3D2E]" />
-                الدخل
+                <span className="w-3 h-3 rounded-sm bg-[#0F3D2E] chart-bar-income" />
+                {s.legendIncome}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-sm bg-[#C9A86A]" />
-                الصرف
+                {s.legendExpense}
               </span>
             </div>
           </div>
@@ -424,14 +421,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                   >
                     <div className="w-full flex items-end justify-center gap-1 flex-1">
                       <div
-                        className="w-2.5 sm:w-3 rounded-t-sm bg-[#0F3D2E] transition-all duration-300"
+                        className="w-2.5 sm:w-3 rounded-t-sm bg-[#0F3D2E] chart-bar-income transition-all duration-300"
                         style={{ height: `${Math.max(m.income > 0 ? 4 : 0, incHeight)}%` }}
-                        title={`الدخل: ${formatMoney(m.income)}`}
+                        title={`${s.legendIncome}: ${formatMoney(m.income)}`}
                       />
                       <div
                         className="w-2.5 sm:w-3 rounded-t-sm bg-[#C9A86A] transition-all duration-300"
                         style={{ height: `${Math.max(m.expenses > 0 ? 4 : 0, expHeight)}%` }}
-                        title={`الصرف: ${formatMoney(m.expenses)}`}
+                        title={`${s.legendExpense}: ${formatMoney(m.expenses)}`}
                       />
                     </div>
                     <span
@@ -439,7 +436,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                         isSelected ? 'font-bold text-[#0F3D2E]' : 'text-[#5C6B64]'
                       }`}
                     >
-                      {m.name}
+                      {m.name.slice(0, 6)}
                     </span>
                   </button>
                 );
@@ -447,7 +444,6 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
             </div>
           </div>
 
-          {/* Focused Month Readout */}
           <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/45 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
             <div className="flex items-center gap-2">
               {focusedTrend === 'up' && <TrendingUp className="w-4 h-4 text-[#156E4B]" />}
@@ -466,20 +462,20 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                 }`}
               >
                 {focusedTrend === 'up'
-                  ? 'شهر طالع'
+                  ? s.trendUp
                   : focusedTrend === 'down'
-                  ? 'شهر هابط'
+                  ? s.trendDown
                   : focusedTrend === 'steady'
-                  ? 'شهر متوازن'
-                  : 'ما كاينش بيانات'}
+                  ? s.trendSteady
+                  : s.trendEmpty}
               </span>
             </div>
             <div className="flex items-center gap-4 text-xs sm:text-sm tabular-nums">
               <span className="text-[#0F3D2E]">
-                الدخل: <strong>{formatMoney(focusedMonth.income)}</strong>
+                {s.legendIncome}: <strong>{formatMoney(focusedMonth.income)}</strong>
               </span>
               <span className="text-[#9E7B3B]">
-                الصرف: <strong>{formatMoney(focusedMonth.expenses)}</strong>
+                {s.legendExpense}: <strong>{formatMoney(focusedMonth.expenses)}</strong>
               </span>
             </div>
           </div>

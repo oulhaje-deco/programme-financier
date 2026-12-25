@@ -24,10 +24,11 @@ import { AppData, AppSettings, CurrencyCode } from '../types';
 import { normalizeWaPhone } from '../utils/waLinks';
 import {
   APP_VERSION,
-  LANGUAGE_OPTIONS,
   TRANSLATIONS,
   getLanguageDir,
 } from '../utils/i18n';
+import { LanguageMenuButton } from './LanguageMenuButton';
+import { getPageStrings } from '../utils/locales';
 import {
   enrollBiometric,
   generateSalt,
@@ -86,6 +87,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [waNumberInput, setWaNumberInput] = useState(data.whatsapp.phoneNumber);
   const t = TRANSLATIONS[settings.language];
   const s = t.settings;
+  const settingsExtra = getPageStrings(settings.language).settingsExtra;
   const isRtl = getLanguageDir(settings.language) === 'rtl';
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
 
@@ -304,34 +306,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {LANGUAGE_OPTIONS.map((langOpt) => {
-            const active = settings.language === langOpt.code;
-            return (
-              <button
-                key={langOpt.code}
-                type="button"
-                onClick={() =>
-                  onUpdateSettings((prev) => ({ ...prev, language: langOpt.code }))
-                }
-                className={`min-h-[46px] px-4 rounded-xl text-sm font-bold border transition-colors flex items-center justify-between gap-2 ${
-                  active
-                    ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
-                    : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
-                }`}
-              >
-                <span>{langOpt.label}</span>
-                <span
-                  className={`text-[11px] font-semibold ${
-                    active ? 'text-[#C9A86A]' : 'text-[#5C6B64]'
-                  }`}
-                >
-                  {langOpt.dir.toUpperCase()}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <LanguageMenuButton
+          language={settings.language}
+          onChangeLanguage={(lang) =>
+            onUpdateSettings((prev) => ({ ...prev, language: lang }))
+          }
+          variant="settings"
+          ariaLabel={s.languageTitle}
+        />
       </section>
 
       {/* WhatsApp Number (wa.me format: 2126XXXXXXXX) + Link to Alert Settings */}
@@ -343,10 +325,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
             <div>
               <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-                رقم WhatsApp ديالي
+                {settingsExtra.waPhoneTitle}
               </h2>
               <p className="text-xs text-[#5C6B64] mt-0.5">
-                بدّل رقمك بنفسك بصيغة <span dir="ltr" className="font-semibold">2126XXXXXXXX</span> باش يفتح رابط wa.me مباشرة.
+                {settingsExtra.waPhoneDescPre}{' '}
+                <span dir="ltr" className="font-semibold">2126XXXXXXXX</span>{' '}
+                {settingsExtra.waPhoneDescPost}
               </p>
             </div>
           </div>
@@ -356,7 +340,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="min-h-[38px] px-3.5 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors self-start sm:self-auto whitespace-nowrap"
           >
             <BellRing className="w-4 h-4 text-[#9E7B3B]" />
-            <span>إعدادات التنبيهات</span>
+            <span>{settingsExtra.alertSettingsBtn}</span>
           </button>
         </div>
 
@@ -369,8 +353,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             setWaNumberInput(normalized);
             onNotify(
               normalized
-                ? `تم حفظ رقم WhatsApp ديالك بنجاح (${normalized})`
-                : 'تم مسح رقم WhatsApp',
+                ? `${settingsExtra.waPhoneSaved} (${normalized})`
+                : settingsExtra.waPhoneCleared,
             );
           }}
           className="flex flex-col sm:flex-row gap-2.5"
@@ -381,7 +365,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             value={waNumberInput}
             onChange={(e) => setWaNumberInput(e.target.value)}
             placeholder="2126XXXXXXXX"
-            aria-label="رقم WhatsApp ديالي"
+            aria-label={settingsExtra.waPhoneTitle}
             className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-bold text-right tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
           />
           <button
@@ -394,7 +378,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         {waNumberInput.trim() && (
           <p className="text-[11px] text-[#5C6B64] tabular-nums">
-            الرابط المستعمل:{' '}
+            {settingsExtra.waLinkUsed}{' '}
             <span className="font-semibold text-[#0F3D2E]" dir="ltr">
               https://wa.me/{normalizeWaPhone(waNumberInput)}
             </span>

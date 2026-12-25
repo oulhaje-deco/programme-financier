@@ -5,7 +5,6 @@ import {
   BellRing,
   Eye,
   EyeOff,
-  Globe,
   Landmark,
   Moon,
   PieChart,
@@ -17,11 +16,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { AppLanguage, PageId } from '../types';
-import {
-  LANGUAGE_OPTIONS,
-  TRANSLATIONS,
-  getLanguageDir,
-} from '../utils/i18n';
+import { TRANSLATIONS, getLanguageDir } from '../utils/i18n';
+import { LanguageMenuButton } from './LanguageMenuButton';
 import { PWAInstallButton } from './PWAInstallButton';
 import { OfflineIndicator } from './OfflineIndicator';
 
@@ -155,7 +151,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         </nav>
 
         <div className="px-4 py-4 border-t border-[#C9A86A]/30 space-y-2.5">
-          <PWAInstallButton variant="sidebar" />
+          <PWAInstallButton variant="sidebar" language={language} />
           <p className="text-xs text-[#E8D8B5]/80 text-center">{t.appTagline}</p>
         </div>
       </aside>
@@ -171,7 +167,13 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <PWAInstallButton variant="header" />
+          <PWAInstallButton variant="header" language={language} />
+          <LanguageMenuButton
+            language={language}
+            onChangeLanguage={onChangeLanguage}
+            variant="header"
+            ariaLabel={t.settings.languageTitle}
+          />
           <button
             type="button"
             onClick={onToggleTheme}
@@ -255,21 +257,12 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
 
             {/* Global Language Switcher, Hide Amounts Toggle, and Settings Icon */}
             <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-              <label className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/65 text-[#0F3D2E] text-xs font-semibold">
-                <Globe className="w-4 h-4 text-[#9E7B3B] shrink-0" />
-                <select
-                  aria-label={t.settings.languageTitle}
-                  value={language}
-                  onChange={(e) => onChangeLanguage(e.target.value as AppLanguage)}
-                  className="bg-transparent text-xs font-bold text-[#0F3D2E] focus:outline-none cursor-pointer"
-                >
-                  {LANGUAGE_OPTIONS.map((opt) => (
-                    <option key={opt.code} value={opt.code}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <LanguageMenuButton
+                language={language}
+                onChangeLanguage={onChangeLanguage}
+                variant="toolbar"
+                ariaLabel={t.settings.languageTitle}
+              />
 
               <div className="flex items-center gap-1.5">
                 <button
@@ -375,7 +368,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           </button>
         </div>
       )}
-      <OfflineIndicator />
+      <OfflineIndicator language={language} />
     </div>
   );
 };

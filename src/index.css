@@ -225,6 +225,10 @@ html.dark-theme .bg-\[\#C9A86A\] .text-\[\#0F3D2E\]\/80 {
   color: #0A1E17 !important;
 }
 
+html.dark-theme .chart-bar-income {
+  background-color: #36B383 !important;
+}
+
 html.dark-theme pre {
   background-color: #0A1D16 !important;
   color: #F2ECE0 !important;

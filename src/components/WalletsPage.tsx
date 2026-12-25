@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AppLanguage,
   CATEGORIES,
   ExpenseEntry,
   IncomeEntry,
@@ -28,6 +29,12 @@ import {
   round2,
   sumExpenses,
 } from '../utils/finance';
+import { getLanguageDir } from '../utils/i18n';
+import {
+  getLocalizedCategory,
+  getPageStrings,
+  getWalletDisplayName,
+} from '../utils/locales';
 import {
   SplitPreviewPref,
   loadSplitPreviewPref,
@@ -36,6 +43,7 @@ import {
 } from '../utils/splitPreviewPref';
 
 interface WalletsPageProps {
+  language: AppLanguage;
   wallets: WalletAccount[];
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
@@ -61,6 +69,7 @@ function getWalletIcon(id: string) {
 }
 
 export const WalletsPage: React.FC<WalletsPageProps> = ({
+  language,
   wallets,
   incomes,
   expenses,
@@ -72,9 +81,15 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
   onAddTransfer,
   onDeleteTransfer,
 }) => {
+  const p = getPageStrings(language);
+  const s = p.wallets;
+  const c = p.common;
+  const isRtl = getLanguageDir(language) === 'rtl';
+  const AlignStart = isRtl ? 'text-right' : 'text-left';
+  const AlignEnd = isRtl ? 'text-left' : 'text-right';
+
   const today = getTodayISO();
 
-  // Auto-split target selector state
   const [splitPref, setSplitPref] = useState<SplitPreviewPref>(() =>
     loadSplitPreviewPref(),
   );
@@ -85,24 +100,20 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
     saveSplitPreviewPref(splitPref);
   }, [splitPref]);
 
-  // Add wallet panel state
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
   const [newInitialBalance, setNewInitialBalance] = useState('');
   const [newColor, setNewColor] = useState(WALLET_COLORS[2].hex);
   const [addError, setAddError] = useState<string | null>(null);
 
-  // Edit wallet state
   const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState(WALLET_COLORS[0].hex);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Delete confirmation state
   const [confirmDeleteWalletId, setConfirmDeleteWalletId] = useState<string | null>(null);
   const [confirmDeleteTransferId, setConfirmDeleteTransferId] = useState<string | null>(null);
 
-  // Transfer panel state
   const [showTransferForm, setShowTransferForm] = useState(false);
   const [fromWalletId, setFromWalletId] = useState<string>(() => wallets[0]?.id ?? 'cash');
   const [toWalletId, setToWalletId] = useState<string>(
@@ -163,7 +174,6 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
     numericTransferAmount > 0 &&
     numericTransferAmount > fromBalance;
 
-  // Auto-split calculation strictly on the fixed reference amount (all vs partial)
   const availableTotal = Math.max(0, summary.totalBalance);
   const parsedPartial = parseLocalizedAmount(partialAmountInput);
   const hasValidPartial = parsedPartial > 0;
@@ -186,13 +196,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
       const info = breakdown.find((b) => b.id === cat.id)!;
       return {
         ...cat,
+        label: getLocalizedCategory(language, cat.id).label,
         percent: info.plannedPercent,
         original: info.plannedAmount,
         spent: info.spentAmount,
         remaining: info.remainingAmount,
       };
     });
-  }, [effectiveSplitAmount, expenses, splitRatios]);
+  }, [effectiveSplitAmount, expenses, splitRatios, language]);
 
   const handleOpenAdd = () => {
     setShowAddForm((prev) => !prev);
@@ -217,12 +228,12 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) {
-      setAddError('عافاك دخل سمية المحفظة');
+      setAddError(s.errNameRequired);
       return;
     }
     const rawInit = newInitialBalance.trim() === '' ? 0 : Number(newInitialBalance);
     if (!Number.isFinite(rawInit) || rawInit < 0) {
-      setAddError('المبلغ الأولي خاصو يكون صفر أو أكثر');
+      setAddError(s.errInitBalance);
       return;
     }
     onAddWallet({
@@ -249,7 +260,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
     e.preventDefault();
     const trimmed = editName.trim();
     if (!trimmed) {
-      setEditError('السمية ما تقدرش تكون خاوية');
+      setEditError(s.errEmptyName);
       return;
     }
     onUpdateWallet(id, { name: trimmed, color: editColor });
@@ -260,16 +271,16 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
   const handleSubmitTransfer = (e: React.FormEvent) => {
     e.preventDefault();
     if (wallets.length < 2) {
-      setTransferError('خاصك تكون عندك على الأقل جوج محافظ باش تحوّل');
+      setTransferError(s.errNeedTwoWallets);
       return;
     }
     if (!safeFromId || !safeToId || safeFromId === safeToId) {
-      setTransferError('اختار جوج محافظ مختلفين');
+      setTransferError(s.errDiffWallets);
       return;
     }
     const val = Number(transferAmount);
     if (!Number.isFinite(val) || val <= 0) {
-      setTransferError('عافاك دخل مبلغ صحيح أكبر من صفر');
+      setTransferError(c.errPositiveAmount);
       return;
     }
     onAddTransfer({
@@ -291,10 +302,10 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b gold-divider">
         <div>
           <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
-            المحافظ والسيولة · تتبع الكاش والبنك
+            {s.eyebrow}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
-            شحال عندي؟
+            {s.title}
           </h1>
         </div>
 
@@ -306,7 +317,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
             className="min-h-[44px] px-4 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#EFE2C6]/65 transition-colors disabled:opacity-50 whitespace-nowrap"
           >
             <ArrowLeftRight className="w-4 h-4 text-[#9E7B3B]" />
-            <span>تحويل</span>
+            <span>{s.transferBtn}</span>
           </button>
 
           <button
@@ -315,35 +326,35 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
             className="min-h-[44px] px-4 rounded-xl gold-button inline-flex items-center gap-2 text-sm whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>+ زيد واحد</span>
+            <span>{s.addBtn}</span>
           </button>
         </div>
       </div>
 
-      {/* Big Hero Card: "شحال عندي كولشي" */}
+      {/* Big Hero Card */}
       <section className="rounded-2xl p-6 sm:p-8 bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs sm:text-sm text-[#E8D8B5] font-medium">
-              شحال عندي كولشي
+              {s.heroTitle}
             </p>
             <p className="font-display text-4xl sm:text-5xl font-bold text-[#C9A86A] tabular-nums mt-2 tracking-tight">
               {formatMoney(summary.totalBalance)}
             </p>
           </div>
           <p className="text-xs text-[#E8D8B5]/85 tabular-nums">
-            مجموع {wallets.length} {wallets.length === 2 ? 'محافظ' : 'محفظة'} (الكاش، البنك والباقي)
+            {s.heroSumPrefix} {wallets.length}{' '}
+            {wallets.length === 1 ? s.walletSingular : s.walletPlural}
           </p>
         </div>
 
-        {/* Stacked Distribution Bar */}
         <div className="space-y-2.5">
           <div className="h-3.5 w-full rounded-full bg-[#0A2B20] border border-[#C9A86A]/40 overflow-hidden flex">
             {summary.items.map((item) =>
               item.percentOfTotal > 0 ? (
                 <div
                   key={item.wallet.id}
-                  title={`${item.wallet.name}: ${item.percentOfTotal}%`}
+                  title={`${getWalletDisplayName(item.wallet, language)}: ${item.percentOfTotal}%`}
                   className="h-full transition-all duration-300"
                   style={{
                     width: `${item.percentOfTotal}%`,
@@ -360,7 +371,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                   className="w-2.5 h-2.5 rounded-full border border-[#F9F4EB]/50 shrink-0"
                   style={{ backgroundColor: item.wallet.color }}
                 />
-                <span>{item.wallet.name}:</span>
+                <span>{getWalletDisplayName(item.wallet, language)}:</span>
                 <strong className="text-[#F9F4EB]">{item.percentOfTotal}%</strong>
               </span>
             ))}
@@ -376,15 +387,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
           </div>
           <div>
             <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F3D2E]">
-              شحال بغيتي يتطبق عليه التقسيم؟
+              {s.splitSectionTitle}
             </h2>
             <p className="text-xs text-[#5C6B64] mt-0.5 leading-relaxed">
-              التقسيم والنسب يتحسبو غير على المبلغ اللي كتختارو دابا، ويتبدلو معاك فـ البلاصة.
+              {s.splitSectionDesc}
             </p>
           </div>
         </div>
 
-        {/* Two Choices: All vs Partial */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"
@@ -395,19 +405,19 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                 incomeMode: 'all',
               }))
             }
-            className={`min-h-[56px] px-4 py-3 rounded-xl border text-right transition-colors ${
+            className={`min-h-[56px] px-4 py-3 rounded-xl border ${AlignStart} transition-colors ${
               splitMode === 'all'
                 ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
                 : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/55 hover:bg-[#EFE2C6]/65'
             }`}
           >
-            <span className="block text-sm font-bold">كلشي اللي عندي</span>
+            <span className="block text-sm font-bold">{s.choiceAllTitle}</span>
             <span
               className={`block text-xs mt-0.5 tabular-nums ${
                 splitMode === 'all' ? 'text-[#E8D8B5]' : 'text-[#5C6B64]'
               }`}
             >
-              يتقسم المبلغ الكامل ({formatMoney(availableTotal)})
+              {s.choiceAllDesc} ({formatMoney(availableTotal)})
             </span>
           </button>
 
@@ -420,29 +430,28 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                 incomeMode: 'custom',
               }))
             }
-            className={`min-h-[56px] px-4 py-3 rounded-xl border text-right transition-colors ${
+            className={`min-h-[56px] px-4 py-3 rounded-xl border ${AlignStart} transition-colors ${
               splitMode === 'partial'
                 ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
                 : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/55 hover:bg-[#EFE2C6]/65'
             }`}
           >
-            <span className="block text-sm font-bold">غير جزء من المال</span>
+            <span className="block text-sm font-bold">{s.choicePartialTitle}</span>
             <span
               className={`block text-xs mt-0.5 ${
                 splitMode === 'partial' ? 'text-[#E8D8B5]' : 'text-[#5C6B64]'
               }`}
             >
-              نتا كتكتب المبلغ بيدك
+              {s.choicePartialDesc}
             </span>
           </button>
         </div>
 
-        {/* Manual Amount Input & Unallocated Remainder (when "غير جزء" is chosen) */}
         {splitMode === 'partial' && (
           <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/60 p-4 space-y-3">
             <label className="block">
               <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                شحال بغيتي تقسم؟ (درهم)
+                {s.partialInputLabel} ({c.currencyUnit})
               </span>
               <input
                 type="text"
@@ -456,51 +465,50 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                     amount: e.target.value,
                   }))
                 }
-                placeholder="مثلاً: 3000 ولا 4000"
+                placeholder={s.partialPlaceholder}
                 className="w-full min-h-[48px] px-4 rounded-xl bg-[#FFFDF9] border border-[#C9A86A] text-[#0F3D2E] font-bold text-xl tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
               />
             </label>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm tabular-nums pt-1">
               <span className="text-[#5C6B64]">
-                مجموع اللي عندك:{' '}
+                {s.totalOwned}{' '}
                 <strong className="text-[#0F3D2E]">{formatMoney(availableTotal)}</strong>
               </span>
 
               {isPartialOverTotal ? (
                 <span className="font-semibold text-[#9E7B3B]">
-                  معلومة: المبلغ كبر من الرصيد الحالي بـ {formatMoney(Math.abs(unallocatedAmount))} (التقسيم خدام عادي عليه)
+                  {s.overTotalNote} {formatMoney(Math.abs(unallocatedAmount))}
                 </span>
               ) : (
                 <span className="font-bold text-[#9E7B3B]">
-                  بقى {formatMoney(Math.max(0, unallocatedAmount))} بلا تقسيم
+                  {s.unallocatedPrefix} {formatMoney(Math.max(0, unallocatedAmount))}{' '}
+                  {s.unallocatedSuffix}
                 </span>
               )}
             </div>
           </div>
         )}
 
-        {/* Live Auto-Split Breakdown Preview */}
         <div className="space-y-3 pt-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-base font-bold text-[#0F3D2E]">
-              معاينة التقسيم الأوتوماتيكي
+              {s.previewTitle}
             </h3>
             <span className="text-xs font-bold text-[#0F3D2E] bg-[#EFE2C6]/75 border border-[#C9A86A]/65 rounded-lg px-2.5 py-1 tabular-nums">
-              التقسيم على: {formatMoney(effectiveSplitAmount)}
+              {s.splitOn} {formatMoney(effectiveSplitAmount)}
             </span>
           </div>
 
-          {/* Reference Amount & Remaining After Expenses */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 px-4 py-3 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#5C6B64]">المبلغ المرجعي</span>
+              <span className="text-xs font-semibold text-[#5C6B64]">{s.refAmount}</span>
               <span className="font-display text-lg font-bold text-[#0F3D2E] tabular-nums">
                 {formatMoney(effectiveSplitAmount)}
               </span>
             </div>
             <div className="rounded-xl bg-[#0F3D2E] border border-[#C9A86A] px-4 py-3 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#E8D8B5]">المتبقي بعد النفقات</span>
+              <span className="text-xs font-semibold text-[#E8D8B5]">{s.remainingAfterExp}</span>
               <span
                 className={`font-display text-lg font-bold tabular-nums ${
                   totalRemainingAfterExpenses < 0 ? 'text-[#F87171]' : 'text-[#C9A86A]'
@@ -535,23 +543,23 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                         row.remaining < 0 ? 'text-[#B42318]' : 'text-[#0F3D2E]'
                       }`}
                     >
-                      باقي: {formatMoney(row.remaining)}
+                      {s.remaining} {formatMoney(row.remaining)}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
                     <div className="text-[#5C6B64]">
-                      الأصلي:{' '}
+                      {s.original}{' '}
                       <strong className="text-[#0F3D2E]">{formatMoney(row.original)}</strong>
                     </div>
                     <div className="text-center text-[#5C6B64]">
-                      تصرف:{' '}
+                      {s.spent}{' '}
                       <strong className={row.spent > 0 ? 'text-[#B42318]' : 'text-[#0F3D2E]'}>
                         {formatMoney(row.spent)}
                       </strong>
                     </div>
-                    <div className="text-left text-[#5C6B64]">
-                      باقي:{' '}
+                    <div className={`${AlignEnd} text-[#5C6B64]`}>
+                      {s.remaining}{' '}
                       <strong className={row.remaining < 0 ? 'text-[#B42318]' : 'text-[#156E4B]'}>
                         {formatMoney(row.remaining)}
                       </strong>
@@ -574,34 +582,33 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C6B64] pt-1 tabular-nums">
             <span>
-              المصروف الكلي: <strong className="text-[#B42318]">{formatMoney(totalSpentAll)}</strong>
+              {s.totalSpentLabel}{' '}
+              <strong className="text-[#B42318]">{formatMoney(totalSpentAll)}</strong>
               {splitMode === 'partial' && hasValidPartial && !isPartialOverTotal
-                ? ` · الباقي بلا تقسيم: ${formatMoney(Math.max(0, unallocatedAmount))}`
+                ? ` · ${s.unallocatedPrefix} ${formatMoney(Math.max(0, unallocatedAmount))} ${s.unallocatedSuffix}`
                 : ''}
             </span>
             <strong className="text-[#0F3D2E]">
-              المرجعي: {formatMoney(effectiveSplitAmount)} (100%)
+              {s.refSummaryLabel} {formatMoney(effectiveSplitAmount)} (100%)
             </strong>
           </div>
         </div>
       </section>
 
-      {/* Add Wallet Form ("زيد محفظة") */}
+      {/* Add Wallet Form */}
       {showAddForm && (
         <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
           <div className="flex items-center justify-between gap-2 pb-3 border-b gold-divider">
             <div>
               <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-                زيد محفظة جديدة
+                {s.addFormTitle}
               </h2>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                مثلاً: خزنة البيت، حساب التوفير، محفظة رقمية...
-              </p>
+              <p className="text-xs text-[#5C6B64] mt-0.5">{s.addFormDesc}</p>
             </div>
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              aria-label="إغلاق"
+              aria-label={c.close}
               className="p-2 rounded-lg text-[#5C6B64] hover:text-[#0F3D2E] hover:bg-[#EFE2C6]/60 transition-colors"
             >
               <X className="w-4 h-4" />
@@ -612,7 +619,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block">
                 <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                  سمية المحفظة
+                  {s.nameLabel}
                 </span>
                 <input
                   type="text"
@@ -621,14 +628,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                     setNewName(e.target.value);
                     if (addError) setAddError(null);
                   }}
-                  placeholder="مثلاً: محفظة الطوارئ"
+                  placeholder={s.namePlaceholder}
                   className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-medium focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
                 />
               </label>
 
               <label className="block">
                 <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                  المبلغ الأولي (درهم)
+                  {s.initBalanceLabel} ({c.currencyUnit})
                 </span>
                 <input
                   type="number"
@@ -648,7 +655,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
             <div>
               <span className="block text-xs font-semibold text-[#0F3D2E] mb-2">
-                اللون
+                {s.colorLabel}
               </span>
               <div className="flex flex-wrap items-center gap-2.5">
                 {WALLET_COLORS.map((swatch) => {
@@ -668,7 +675,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                         className="w-3.5 h-3.5 rounded-full border border-white/60 shrink-0"
                         style={{ backgroundColor: swatch.hex }}
                       />
-                      <span>{swatch.label}</span>
+                      <span>{c.walletColors[swatch.hex] ?? swatch.label}</span>
                     </button>
                   );
                 })}
@@ -687,36 +694,34 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                 className="min-h-[46px] px-6 rounded-xl gold-button inline-flex items-center gap-2 text-sm"
               >
                 <Plus className="w-4 h-4" />
-                <span>زيد محفظة</span>
+                <span>{s.submitAddBtn}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
                 className="min-h-[46px] px-5 rounded-xl border border-[#C9A86A]/65 text-[#0F3D2E] text-sm font-semibold hover:bg-[#EFE2C6]/60 transition-colors"
               >
-                إلغاء
+                {c.cancel}
               </button>
             </div>
           </form>
         </section>
       )}
 
-      {/* Transfer Form ("تحويل") */}
+      {/* Transfer Form */}
       {showTransferForm && (
         <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
           <div className="flex items-center justify-between gap-2 pb-3 border-b gold-divider">
             <div>
               <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-                تحويل بين المحافظ
+                {s.transferFormTitle}
               </h2>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                حوّل فلوس من محفظة لمحفظة أخرى بلا ما يتحسب كمصروف أو مدخول.
-              </p>
+              <p className="text-xs text-[#5C6B64] mt-0.5">{s.transferFormDesc}</p>
             </div>
             <button
               type="button"
               onClick={() => setShowTransferForm(false)}
-              aria-label="إغلاق"
+              aria-label={c.close}
               className="p-2 rounded-lg text-[#5C6B64] hover:text-[#0F3D2E] hover:bg-[#EFE2C6]/60 transition-colors"
             >
               <X className="w-4 h-4" />
@@ -727,7 +732,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block">
                 <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                  من محفظة
+                  {s.fromWallet}
                 </span>
                 <select
                   value={safeFromId}
@@ -744,7 +749,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                 >
                   {summary.items.map((item) => (
                     <option key={item.wallet.id} value={item.wallet.id}>
-                      {item.wallet.name} ({formatMoney(item.balance)})
+                      {getWalletDisplayName(item.wallet, language)} ({formatMoney(item.balance)})
                     </option>
                   ))}
                 </select>
@@ -752,7 +757,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
               <label className="block">
                 <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                  إلى محفظة
+                  {s.toWallet}
                 </span>
                 <select
                   value={safeToId}
@@ -766,7 +771,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                     .filter((item) => item.wallet.id !== safeFromId)
                     .map((item) => (
                       <option key={item.wallet.id} value={item.wallet.id}>
-                        {item.wallet.name} ({formatMoney(item.balance)})
+                        {getWalletDisplayName(item.wallet, language)} ({formatMoney(item.balance)})
                       </option>
                     ))}
                 </select>
@@ -774,7 +779,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
               <label className="block">
                 <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                  المبلغ (درهم)
+                  {c.amount} ({c.currencyUnit})
                 </span>
                 <input
                   type="number"
@@ -786,14 +791,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                     setTransferAmount(e.target.value);
                     if (transferError) setTransferError(null);
                   }}
-                  placeholder="مثال: 500"
+                  placeholder="500"
                   className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] font-bold text-lg tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
                 />
               </label>
 
               <label className="block">
                 <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                  التاريخ
+                  {c.date}
                 </span>
                 <input
                   type="date"
@@ -806,20 +811,21 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
             <label className="block">
               <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                ملاحظة (اختياري)
+                {c.noteOptional}
               </span>
               <input
                 type="text"
                 value={transferNote}
                 onChange={(e) => setTransferNote(e.target.value)}
-                placeholder="مثلاً: سحب كاش، تحويل للتوفير..."
+                placeholder={s.transferNotePlaceholder}
                 className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 text-[#0F3D2E] text-sm focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
               />
             </label>
 
             {isTransferOverBalance && (
               <p className="text-xs font-semibold text-[#9E7B3B] bg-[#EFE2C6]/65 border border-[#C9A86A]/60 rounded-xl px-3.5 py-2.5">
-                تنبيه: هاد المبلغ كبر من الرصيد الحالي ديال {walletMap[safeFromId]?.name} ({formatMoney(fromBalance)}). إلا كملتي غادي يرجع الرصيد سالب.
+                {s.overBalanceWarning} {getWalletDisplayName(walletMap[safeFromId], language)} (
+                {formatMoney(fromBalance)})
               </p>
             )}
 
@@ -835,14 +841,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                 className="min-h-[46px] px-6 rounded-xl gold-button inline-flex items-center gap-2 text-sm"
               >
                 <ArrowLeftRight className="w-4 h-4" />
-                <span>تأكيد التحويل</span>
+                <span>{s.submitTransferBtn}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowTransferForm(false)}
                 className="min-h-[46px] px-5 rounded-xl border border-[#C9A86A]/65 text-[#0F3D2E] text-sm font-semibold hover:bg-[#EFE2C6]/60 transition-colors"
               >
-                إلغاء
+                {c.cancel}
               </button>
             </div>
           </form>
@@ -853,16 +859,17 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-[#0F3D2E]">
-            المحافظ ديالي ({wallets.length})
+            {s.listTitle} ({wallets.length})
           </h2>
           <span className="text-xs text-[#5C6B64]">
-            النسبة محسوبة من المجموع الإيجابي
+            {s.percentBasisNote}
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {summary.items.map((item) => {
             const { wallet, balance, percentOfTotal, incomeTotal, expenseTotal, transferIn, transferOut } = item;
+            const displayName = getWalletDisplayName(wallet, language);
             const Icon = getWalletIcon(wallet.id);
             const isEditing = editingWalletId === wallet.id;
             const isEmpty = Math.abs(balance) < 0.01;
@@ -883,7 +890,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                     >
                       <label className="block">
                         <span className="block text-xs font-semibold text-[#0F3D2E] mb-1">
-                          السمية الجديدة
+                          {s.newNameLabel}
                         </span>
                         <input
                           type="text"
@@ -898,7 +905,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
                       <div>
                         <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                          اللون
+                          {s.colorLabel}
                         </span>
                         <div className="flex flex-wrap items-center gap-2">
                           {WALLET_COLORS.map((swatch) => {
@@ -907,8 +914,8 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                               <button
                                 key={swatch.hex}
                                 type="button"
-                                aria-label={swatch.label}
-                                title={swatch.label}
+                                aria-label={c.walletColors[swatch.hex] ?? swatch.label}
+                                title={c.walletColors[swatch.hex] ?? swatch.label}
                                 onClick={() => setEditColor(swatch.hex)}
                                 className={`w-8 h-8 rounded-full border-2 transition-transform ${
                                   active
@@ -933,14 +940,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                           type="submit"
                           className="min-h-[38px] px-4 rounded-xl gold-button text-xs"
                         >
-                          حفظ التعديل
+                          {s.saveEditBtn}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingWalletId(null)}
                           className="min-h-[38px] px-3 rounded-xl border border-[#C9A86A]/60 text-[#0F3D2E] text-xs font-semibold"
                         >
-                          إلغاء
+                          {c.cancel}
                         </button>
                       </div>
                     </form>
@@ -949,17 +956,17 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <div
-                            className="w-11 h-11 rounded-xl flex items-center justify-center text-[#FFFDF9] shrink-0"
+                            className="w-11 h-11 rounded-xl flex items-center justify-center text-[#FFFDF9] border border-[#C9A86A]/40 shrink-0"
                             style={{ backgroundColor: wallet.color }}
                           >
                             <Icon className="w-5 h-5" />
                           </div>
                           <div className="min-w-0">
                             <h3 className="font-display text-lg font-bold text-[#0F3D2E] truncate">
-                              {wallet.name}
+                              {displayName}
                             </h3>
                             <p className="text-xs text-[#5C6B64] tabular-nums">
-                              {percentOfTotal}% من المجموع
+                              {percentOfTotal}% {s.percentOfTotal}
                             </p>
                           </div>
                         </div>
@@ -968,14 +975,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStartEdit(wallet)}
-                            aria-label={`تعديل ${wallet.name}`}
+                            aria-label={`${c.edit} ${displayName}`}
                             className="p-2 rounded-lg text-[#5C6B64] hover:text-[#0F3D2E] hover:bg-[#EFE2C6]/65 transition-colors"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
 
                           {confirmDeleteWalletId === wallet.id ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs pr-1">
+                            <span className="inline-flex items-center gap-1.5 text-xs px-1">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -984,14 +991,14 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                                 }}
                                 className="font-bold text-[#B42318] hover:underline"
                               >
-                                تأكيد
+                                {c.confirm}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteWalletId(null)}
                                 className="text-[#5C6B64] hover:underline"
                               >
-                                لا
+                                {c.no}
                               </button>
                             </span>
                           ) : (
@@ -1001,12 +1008,12 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                               onClick={() => setConfirmDeleteWalletId(wallet.id)}
                               title={
                                 canDelete
-                                  ? `مسح ${wallet.name}`
+                                  ? `${c.delete} ${displayName}`
                                   : wallets.length <= 1
-                                  ? 'خاص تبقى محفظة وحدة على الأقل'
-                                  : 'ما تقدرش تمسحها حيت مازال فيها فلوس'
+                                  ? s.cannotDeleteLast
+                                  : s.cannotDeleteBalance
                               }
-                              aria-label={`مسح ${wallet.name}`}
+                              aria-label={`${c.delete} ${displayName}`}
                               className="p-2 rounded-lg text-[#5C6B64] hover:text-[#B42318] hover:bg-[#FDF4F2] transition-colors disabled:opacity-30 disabled:hover:text-[#5C6B64] disabled:hover:bg-transparent disabled:cursor-not-allowed"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1042,18 +1049,22 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
                       <div className="pt-3 border-t gold-divider grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-[#5C6B64] tabular-nums">
                         <span>
-                          مداخيل: <strong className="text-[#156E4B]">+{formatMoney(incomeTotal)}</strong>
+                          {s.incomesShort}{' '}
+                          <strong className="text-[#156E4B]">+{formatMoney(incomeTotal)}</strong>
                         </span>
                         <span>
-                          مصاريف: <strong className="text-[#B42318]">-{formatMoney(expenseTotal)}</strong>
+                          {s.expensesShort}{' '}
+                          <strong className="text-[#B42318]">-{formatMoney(expenseTotal)}</strong>
                         </span>
                         {(wallet.initialBalance > 0 || transferIn > 0 || transferOut > 0) && (
                           <>
                             <span>
-                              أولي: <strong className="text-[#0F3D2E]">{formatMoney(wallet.initialBalance)}</strong>
+                              {s.initialShort}{' '}
+                              <strong className="text-[#0F3D2E]">{formatMoney(wallet.initialBalance)}</strong>
                             </span>
                             <span>
-                              تحويلات: <strong className="text-[#0F3D2E]">{formatMoney(round2(transferIn - transferOut))}</strong>
+                              {s.transfersShort}{' '}
+                              <strong className="text-[#0F3D2E]">{formatMoney(round2(transferIn - transferOut))}</strong>
                             </span>
                           </>
                         )}
@@ -1068,15 +1079,15 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
 
         {(summary.unlinkedIncomeTotal > 0 || summary.unlinkedExpenseTotal > 0) && (
           <p className="text-xs text-[#5C6B64] bg-[#EFE2C6]/45 border border-[#C9A86A]/45 rounded-xl px-4 py-3 leading-relaxed">
-            ملاحظة: عندك حركات قديمة تسجّلات قبل إضافة المحافظ (مداخيل:{' '}
+            {s.unlinkedNote} ({s.incomesShort}{' '}
             <strong className="text-[#0F3D2E] tabular-nums">
               {formatMoney(summary.unlinkedIncomeTotal)}
             </strong>{' '}
-            · مصاريف:{' '}
+            · {s.expensesShort}{' '}
             <strong className="text-[#0F3D2E] tabular-nums">
               {formatMoney(summary.unlinkedExpenseTotal)}
             </strong>
-            ). بقاو محفوظين كاملين فـ السجل القديم، وتقدر تزيد المبلغ الأولي فـ الكاش أو البنك حسب اللي عندك دابا.
+            )
           </p>
         )}
       </section>
@@ -1085,26 +1096,28 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-[#0F3D2E]">
-            سجل التحويلات ({sortedTransfers.length})
+            {s.transfersHistoryTitle} ({sortedTransfers.length})
           </h2>
         </div>
 
         {sortedTransfers.length === 0 ? (
           <div className="gold-card rounded-2xl p-6 text-center text-sm text-[#5C6B64]">
-            مازال ما درتي حتى تحويل بين المحافظ. استعمل زر «تحويل» الفوق ملي تبغي تحرك فلوس من الكاش للبنك أو العكس.
+            {s.transfersEmpty}
           </div>
         ) : (
           <div className="gold-card rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-right">
+              <table className={`w-full text-sm ${AlignStart}`}>
                 <thead className="bg-[#EFE2C6]/45 text-[#0F3D2E] border-b gold-divider">
                   <tr>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">التاريخ</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">من</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">إلى</th>
-                    <th className="py-3 px-4 font-semibold">ملاحظة</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">المبلغ</th>
-                    <th className="py-3 px-4 font-semibold text-left whitespace-nowrap">حذف</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{c.date}</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{s.colFrom}</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{s.colTo}</th>
+                    <th className="py-3 px-4 font-semibold">{c.note}</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{c.amount}</th>
+                    <th className={`py-3 px-4 font-semibold ${AlignEnd} whitespace-nowrap`}>
+                      {c.delete}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y gold-divider">
@@ -1114,10 +1127,10 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                         {formatDateDisplay(tr.date)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-[#0F3D2E] whitespace-nowrap">
-                        {walletMap[tr.fromWalletId]?.name ?? 'محفظة محذوفة'}
+                        {getWalletDisplayName(walletMap[tr.fromWalletId], language)}
                       </td>
                       <td className="py-3 px-4 font-semibold text-[#0F3D2E] whitespace-nowrap">
-                        {walletMap[tr.toWalletId]?.name ?? 'محفظة محذوفة'}
+                        {getWalletDisplayName(walletMap[tr.toWalletId], language)}
                       </td>
                       <td className="py-3 px-4 text-[#5C6B64] max-w-[200px] truncate">
                         {tr.note || '—'}
@@ -1125,7 +1138,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                       <td className="py-3 px-4 font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
                         {formatMoney(tr.amount)}
                       </td>
-                      <td className="py-3 px-4 text-left whitespace-nowrap">
+                      <td className={`py-3 px-4 ${AlignEnd} whitespace-nowrap`}>
                         {confirmDeleteTransferId === tr.id ? (
                           <span className="inline-flex items-center gap-2 text-xs">
                             <button
@@ -1136,21 +1149,21 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
                               }}
                               className="font-bold text-[#B42318] hover:underline"
                             >
-                              تأكيد
+                              {c.confirm}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteTransferId(null)}
                               className="text-[#5C6B64] hover:underline"
                             >
-                              إلغاء
+                              {c.cancel}
                             </button>
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteTransferId(tr.id)}
-                            aria-label="حذف التحويل"
+                            aria-label={s.deleteTransferAria}
                             className="p-2 text-[#5C6B64] hover:text-[#B42318] transition-colors rounded-lg"
                           >
                             <Trash2 className="w-4 h-4" />

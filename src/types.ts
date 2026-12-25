@@ -205,6 +205,7 @@ export interface ChallengeSquare {
 
 export interface SavingsChallenge {
   id: string;
+  presetId?: string;
   name: string;
   targetAmount: number;
   durationDays: number;

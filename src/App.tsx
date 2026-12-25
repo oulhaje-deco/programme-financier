@@ -3,10 +3,8 @@ import {
   AppData,
   AppLanguage,
   AppSettings,
-  CATEGORY_MAP,
   EMPTY_APP_DATA,
   ExpenseEntry,
-  INCOME_SOURCE_LABELS,
   IncomeEntry,
   PageId,
   SavingsChallenge,
@@ -31,6 +29,12 @@ import {
   sumIncome,
 } from './utils/finance';
 import { TRANSLATIONS, getLanguageDir } from './utils/i18n';
+import {
+  getLocalizedCategory,
+  getLocalizedIncomeSource,
+  getPageStrings,
+  getWalletDisplayName,
+} from './utils/locales';
 import { getSystemPrefersDark, resolveIsDarkTheme } from './utils/theme';
 import {
   WaEventMessageContext,
@@ -45,6 +49,7 @@ import {
   saveAppData,
   saveWeeklySnapshot,
 } from './utils/storage';
+import { WALLET_SPLIT_PREF_KEY } from './utils/splitPreviewPref';
 import { LayoutShell } from './components/LayoutShell';
 import { IncomePage } from './components/IncomePage';
 import { WalletsPage } from './components/WalletsPage';
@@ -89,6 +94,8 @@ export default function App() {
     hideAmounts: data.settings.security.hideAmounts,
     language: data.settings.language,
   });
+
+  const pageStrings = getPageStrings(data.settings.language);
 
   useEffect(() => {
     saveAppData(data);
@@ -228,12 +235,12 @@ export default function App() {
 
   useEffect(() => {
     const handleOfflineReady = () => {
-      notify('التطبيق جاهز للعمل بدون انترنت');
+      notify(pageStrings.toasts.offlineReady);
     };
     window.addEventListener('pwa-offline-ready', handleOfflineReady);
     return () =>
       window.removeEventListener('pwa-offline-ready', handleOfflineReady);
-  }, [notify]);
+  }, [notify, pageStrings.toasts.offlineReady]);
 
   const triggerWaEvent = useCallback(
     (
@@ -247,14 +254,14 @@ export default function App() {
       const rawPhone = options?.phoneOverride ?? data.whatsapp.phoneNumber;
       const cleanPhone = normalizeWaPhone(rawPhone);
       if (cleanPhone.length < 9) return;
-      const message = buildWaEventMessage(eventId, ctx);
+      const message = buildWaEventMessage(eventId, ctx, data.settings.language);
       const url = buildWaMeUrl(cleanPhone, message);
       if (options?.autoOpen !== false) {
         openWaMeLink(url);
       }
       setPendingWaLink({ title: label, message, url });
     },
-    [data.settings.waEvents, data.whatsapp.phoneNumber],
+    [data.settings.waEvents, data.settings.language, data.whatsapp.phoneNumber],
   );
 
   // Payment due reminder check (fires once per day if enabled, valid phone exists & due in 0..3 days)
@@ -274,12 +281,12 @@ export default function App() {
       triggerWaEvent(
         'paymentDue',
         {
-          paymentTitle: waCfg.paymentDueTitle || 'دفعة قادمة',
+          paymentTitle: waCfg.paymentDueTitle || pageStrings.alertSettings.events.paymentDue.title,
           paymentAmount:
             waCfg.paymentDueAmount > 0 ? formatMoney(waCfg.paymentDueAmount) : '',
           paymentDate: formatDateDisplay(waCfg.paymentDueDate),
         },
-        'تذكير موعد دفع قريب',
+        pageStrings.toasts.waPaymentDue,
         { autoOpen: false },
       );
       setData((prev) => ({
@@ -293,7 +300,13 @@ export default function App() {
         },
       }));
     }
-  }, [data.settings.waEvents, data.whatsapp.phoneNumber, triggerWaEvent]);
+  }, [
+    data.settings.waEvents,
+    data.whatsapp.phoneNumber,
+    triggerWaEvent,
+    pageStrings.alertSettings.events.paymentDue.title,
+    pageStrings.toasts.waPaymentDue,
+  ]);
 
   // Daily summary prompt (fires once per day if enabled & valid phone exists)
   useEffect(() => {
@@ -315,7 +328,7 @@ export default function App() {
         summaryExpenses: formatMoney(isWeeklyDay ? weekExp : todayExp),
         summaryNet: formatMoney(round2((isWeeklyDay ? weekInc - weekExp : todayInc - todayExp))),
       },
-      isWeeklyDay ? 'ملخص الأسبوع جاهز لـ WhatsApp' : 'ملخص اليوم جاهز لـ WhatsApp',
+      isWeeklyDay ? pageStrings.toasts.waSummaryWeekly : pageStrings.toasts.waSummaryDaily,
       { autoOpen: false },
     );
     setData((prev) => ({
@@ -328,7 +341,15 @@ export default function App() {
         },
       },
     }));
-  }, [data.settings.waEvents, data.whatsapp.phoneNumber, data.incomes, data.expenses, triggerWaEvent]);
+  }, [
+    data.settings.waEvents,
+    data.whatsapp.phoneNumber,
+    data.incomes,
+    data.expenses,
+    triggerWaEvent,
+    pageStrings.toasts.waSummaryWeekly,
+    pageStrings.toasts.waSummaryDaily,
+  ]);
 
   const handleNavigate = (page: PageId) => {
     setActivePage(page);
@@ -368,7 +389,7 @@ export default function App() {
           goalAmount: formatMoney(goal),
           currentTotal: formatMoney(nextTotal),
         },
-        'مبروك! وصلتي للهدف المالي',
+        pageStrings.toasts.waGoalReached,
       );
       setData((prev) => ({
         ...prev,
@@ -385,11 +406,11 @@ export default function App() {
         'newIncome',
         {
           incomeAmount: formatMoney(entry.amount),
-          incomeSource: INCOME_SOURCE_LABELS[entry.source],
+          incomeSource: getLocalizedIncomeSource(data.settings.language, entry.source),
           incomeDate: formatDateDisplay(entry.date),
           incomeNote: entry.note,
         },
-        'إشعار دخل جديد لـ WhatsApp',
+        pageStrings.toasts.waNewIncome,
       );
     }
 
@@ -398,7 +419,7 @@ export default function App() {
       notify(msg);
       pushBrowserNotification(msg);
     } else {
-      notify('تم تسجيل الدخل وتقسيمو أوتوماتيك');
+      notify(pageStrings.toasts.incomeAdded);
     }
   };
 
@@ -407,7 +428,7 @@ export default function App() {
       ...prev,
       incomes: prev.incomes.filter((i) => i.id !== id),
     }));
-    notify('تم حذف الدخلة');
+    notify(pageStrings.toasts.incomeDeleted);
   };
 
   const handleAddExpense = (entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => {
@@ -421,17 +442,20 @@ export default function App() {
       expenses: [newEntry, ...prev.expenses],
     }));
 
-    const walletName = data.wallets.find((w) => w.id === entry.walletId)?.name ?? '';
+    const foundWallet = data.wallets.find((w) => w.id === entry.walletId);
+    const walletName = foundWallet
+      ? getWalletDisplayName(foundWallet, data.settings.language)
+      : '';
     triggerWaEvent(
       'newExpense',
       {
         expenseTitle: entry.title,
         expenseAmount: formatMoney(entry.amount),
-        expenseCategory: CATEGORY_MAP[entry.category].label,
+        expenseCategory: getLocalizedCategory(data.settings.language, entry.category).label,
         expenseWallet: walletName,
         expenseDate: formatDateDisplay(entry.date),
       },
-      'إشعار مصروف جديد لـ WhatsApp',
+      pageStrings.toasts.waNewExpense,
     );
 
     const { notifications, language } = data.settings;
@@ -444,7 +468,7 @@ export default function App() {
       notify(msg);
       pushBrowserNotification(msg);
     } else {
-      notify('تم حفظ المصروف ونقص من القسم ديالو أوتوماتيك');
+      notify(pageStrings.toasts.expenseAdded);
     }
   };
 
@@ -456,7 +480,7 @@ export default function App() {
       ...prev,
       expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...updated } : e)),
     }));
-    notify('تم تعديل المصروف وتحديث الرصيد والأقسام أوتوماتيك');
+    notify(pageStrings.toasts.expenseUpdated);
   };
 
   const handleDeleteExpense = (id: string) => {
@@ -464,7 +488,7 @@ export default function App() {
       ...prev,
       expenses: prev.expenses.filter((e) => e.id !== id),
     }));
-    notify('تم حذف المصروف');
+    notify(pageStrings.toasts.expenseDeleted);
   };
 
   const handleAddWallet = (input: {
@@ -483,7 +507,7 @@ export default function App() {
       ...prev,
       wallets: [...prev.wallets, newWallet],
     }));
-    notify(`تم إضافة محفظة «${newWallet.name}» بنجاح`);
+    notify(`${pageStrings.toasts.walletAdded} (${newWallet.name})`);
   };
 
   const handleUpdateWallet = (
@@ -496,7 +520,7 @@ export default function App() {
         w.id === id ? { ...w, name: input.name, color: input.color } : w,
       ),
     }));
-    notify('تم تحديث المحفظة بنجاح');
+    notify(pageStrings.toasts.walletUpdated);
   };
 
   const handleDeleteWallet = (id: string) => {
@@ -504,7 +528,7 @@ export default function App() {
       ...prev,
       wallets: prev.wallets.filter((w) => w.id !== id),
     }));
-    notify('تم مسح المحفظة');
+    notify(pageStrings.toasts.walletDeleted);
   };
 
   const handleAddTransfer = (input: {
@@ -523,7 +547,7 @@ export default function App() {
       ...prev,
       transfers: [newTransfer, ...prev.transfers],
     }));
-    notify('تم التحويل بين المحافظ بنجاح');
+    notify(pageStrings.toasts.transferAdded);
   };
 
   const handleDeleteTransfer = (id: string) => {
@@ -531,7 +555,7 @@ export default function App() {
       ...prev,
       transfers: prev.transfers.filter((t) => t.id !== id),
     }));
-    notify('تم حذف التحويل');
+    notify(pageStrings.toasts.transferDeleted);
   };
 
   const handleSaveReflection = (monthKey: string, note: string) => {
@@ -546,7 +570,7 @@ export default function App() {
         },
       },
     }));
-    notify('تم حفظ خطة الإصلاح للشهر الجاي');
+    notify(pageStrings.toasts.reflectionSaved);
   };
 
   const handleCreateChallenge = (input: {
@@ -554,6 +578,7 @@ export default function App() {
     targetAmount: number;
     durationDays: number;
     startDate: string;
+    presetId?: string;
   }) => {
     const newChallenge: SavingsChallenge = {
       id: makeId('ch'),
@@ -564,6 +589,7 @@ export default function App() {
       endDate: addDaysToISO(input.startDate, input.durationDays),
       squares: generateChallengeSquares(input.targetAmount, Date.now()),
       createdAt: new Date().toISOString(),
+      ...(input.presetId ? { presetId: input.presetId } : {}),
     };
     setData((prev) => ({
       ...prev,
@@ -571,7 +597,7 @@ export default function App() {
       activeChallengeId: newChallenge.id,
     }));
     handleNavigate('challenge');
-    notify(`تم إنشاء ${newChallenge.name} بـ 100 مربع`);
+    notify(`${pageStrings.toasts.challengeCreated}: ${newChallenge.name}`);
   };
 
   const handleOpenChallenge = (challengeId: string) => {
@@ -611,9 +637,9 @@ export default function App() {
           challengeName: target.name,
           challengeTarget: formatMoney(target.targetAmount),
         },
-        `مبروك! ساليتي ${target.name}`,
+        `${pageStrings.toasts.challengeCompleted} ${target.name}`,
       );
-      notify(`مبروك! ساليتي ${target.name}`);
+      notify(`${pageStrings.toasts.challengeCompleted} ${target.name}`);
     }
   };
 
@@ -625,7 +651,7 @@ export default function App() {
         prev.activeChallengeId === challengeId ? null : prev.activeChallengeId,
     }));
     handleNavigate('savings');
-    notify('تم حذف التحدي');
+    notify(pageStrings.toasts.challengeDeleted);
   };
 
   const handleUpdateWhatsApp = (whatsapp: WhatsAppAlertSettings) => {
@@ -634,7 +660,7 @@ export default function App() {
 
   const handleSaveSplitRatios = (splitRatios: SplitRatios) => {
     setData((prev) => ({ ...prev, splitRatios }));
-    notify('تم حفظ نسب التقسيم الجديدة بنجاح');
+    notify(pageStrings.toasts.ratiosSaved);
   };
 
   const handleLoadSampleData = () => {
@@ -645,12 +671,12 @@ export default function App() {
       splitRatios: prev.splitRatios,
     }));
     setSelectedMonth(getCurrentMonthKey());
-    notify('تم تحميل أمثلة جاهزة لتجربة البرنامج');
+    notify(pageStrings.toasts.sampleLoaded);
   };
 
   const handleImportData = (imported: AppData) => {
     setData(imported);
-    notify('تم استرجاع النسخة الاحتياطية بنجاح');
+    notify(pageStrings.toasts.backupImported);
   };
 
   const handleUpdateSettings = (updater: (prev: AppSettings) => AppSettings) => {
@@ -682,10 +708,15 @@ export default function App() {
   };
 
   const handleResetAllData = () => {
+    try {
+      window.localStorage.removeItem(WALLET_SPLIT_PREF_KEY);
+    } catch {
+      // Ignore storage errors gracefully
+    }
     setData(EMPTY_APP_DATA);
     setIsLocked(false);
     setActivePage('income');
-    notify('تم مسح جميع البيانات');
+    notify(pageStrings.toasts.allReset);
   };
 
   const activeChallenge =
@@ -721,6 +752,7 @@ export default function App() {
     >
       {activePage === 'income' && (
         <IncomePage
+          language={data.settings.language}
           incomes={data.incomes}
           expenses={data.expenses}
           wallets={data.wallets}
@@ -738,6 +770,7 @@ export default function App() {
 
       {activePage === 'wallets' && (
         <WalletsPage
+          language={data.settings.language}
           wallets={data.wallets}
           incomes={data.incomes}
           expenses={data.expenses}
@@ -753,6 +786,7 @@ export default function App() {
 
       {activePage === 'split' && (
         <SplitPage
+          language={data.settings.language}
           incomes={data.incomes}
           expenses={data.expenses}
           splitRatios={data.splitRatios}
@@ -766,6 +800,7 @@ export default function App() {
 
       {activePage === 'expenses' && (
         <ExpensesPage
+          language={data.settings.language}
           incomes={data.incomes}
           expenses={data.expenses}
           wallets={data.wallets}
@@ -778,6 +813,7 @@ export default function App() {
 
       {activePage === 'reports' && (
         <ReportsPage
+          language={data.settings.language}
           incomes={data.incomes}
           expenses={data.expenses}
           splitRatios={data.splitRatios}
@@ -787,6 +823,7 @@ export default function App() {
 
       {activePage === 'reality' && (
         <RealityPage
+          language={data.settings.language}
           incomes={data.incomes}
           expenses={data.expenses}
           splitRatios={data.splitRatios}
@@ -799,6 +836,7 @@ export default function App() {
 
       {activePage === 'savings' && (
         <SavingsPage
+          language={data.settings.language}
           challenges={data.challenges}
           onCreateChallenge={handleCreateChallenge}
           onOpenChallenge={handleOpenChallenge}
@@ -808,6 +846,7 @@ export default function App() {
       {activePage === 'challenge' &&
         (activeChallenge ? (
           <ChallengeGridPage
+            language={data.settings.language}
             challenge={activeChallenge}
             onToggleSquare={handleToggleSquare}
             onDeleteChallenge={handleDeleteChallenge}
@@ -815,6 +854,7 @@ export default function App() {
           />
         ) : (
           <SavingsPage
+            language={data.settings.language}
             challenges={data.challenges}
             onCreateChallenge={handleCreateChallenge}
             onOpenChallenge={handleOpenChallenge}
@@ -880,7 +920,7 @@ export default function App() {
               onClick={() => setPendingWaLink(null)}
               className="text-xs font-semibold text-[#E8D8B5] hover:text-white shrink-0"
             >
-              إغلاق
+              {pageStrings.common.close}
             </button>
           </div>
           <a
@@ -890,7 +930,7 @@ export default function App() {
             onClick={() => setPendingWaLink(null)}
             className="w-full min-h-[42px] rounded-xl gold-button inline-flex items-center justify-center gap-2 text-sm"
           >
-            <span>فتح WhatsApp وإرسال</span>
+            <span>{pageStrings.common.waBannerOpenBtn}</span>
           </a>
         </div>
       )}

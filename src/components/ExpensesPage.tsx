@@ -1,8 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Pencil, Save, Trash2, X } from 'lucide-react';
 import {
+  AppLanguage,
   CATEGORIES,
-  CATEGORY_MAP,
   CategoryId,
   ExpenseEntry,
   IncomeEntry,
@@ -13,7 +13,6 @@ import {
   calculateCategoryBreakdown,
   formatDateDisplay,
   formatMoney,
-  formatMonthLabel,
   getCurrentMonthKey,
   getMonthKey,
   getTodayISO,
@@ -21,8 +20,16 @@ import {
   sumExpenses,
   sumIncome,
 } from '../utils/finance';
+import { getLanguageDir } from '../utils/i18n';
+import {
+  getLocalizedCategory,
+  getLocalizedMonthLabel,
+  getPageStrings,
+  getWalletDisplayName,
+} from '../utils/locales';
 
 interface ExpensesPageProps {
+  language: AppLanguage;
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
   wallets: WalletAccount[];
@@ -33,6 +40,7 @@ interface ExpensesPageProps {
 }
 
 export const ExpensesPage: React.FC<ExpensesPageProps> = ({
+  language,
   incomes,
   expenses,
   wallets,
@@ -41,6 +49,13 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   onUpdateExpense,
   onDeleteExpense,
 }) => {
+  const p = getPageStrings(language);
+  const s = p.expenses;
+  const c = p.common;
+  const isRtl = getLanguageDir(language) === 'rtl';
+  const AlignStart = isRtl ? 'text-right' : 'text-left';
+  const AlignEnd = isRtl ? 'text-left' : 'text-right';
+
   const today = getTodayISO();
   const currentMonth = getCurrentMonthKey();
 
@@ -88,7 +103,8 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
     [monthIncome, monthExpensesForDate, splitRatios],
   );
 
-  const selectedCatSummary = breakdown.find((c) => c.id === category)!;
+  const selectedCatSummary = breakdown.find((cat) => cat.id === category)!;
+  const selectedCatLocale = getLocalizedCategory(language, category);
   const numericAmount = Number(amount);
   const afterRemaining =
     Number.isFinite(numericAmount) && numericAmount > 0
@@ -142,11 +158,11 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
     e.preventDefault();
     const val = Number(amount);
     if (!title.trim()) {
-      setError('كتب شنو شريتي ولا صرفتي');
+      setError(s.errItemRequired);
       return;
     }
     if (!Number.isFinite(val) || val <= 0) {
-      setError('عافاك دخل مبلغ صحيح أكبر من صفر');
+      setError(c.errPositiveAmount);
       return;
     }
     setError(null);
@@ -175,19 +191,19 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b gold-divider">
         <div>
           <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
-            تسجيل النفقات اليومية · كيتنقص أوتوماتيك من القسم ديالو
+            {s.eyebrow}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
-            شنو صرفت اليوم؟
+            {s.title}
           </h1>
         </div>
         <div className="flex items-center gap-4 text-xs sm:text-sm tabular-nums">
           <span className="text-[#5C6B64]">
-            اليوم: <strong className="text-[#0F3D2E]">{formatMoney(todayTotal)}</strong>
+            {s.todayShort} <strong className="text-[#0F3D2E]">{formatMoney(todayTotal)}</strong>
           </span>
           <span className="text-[#C9A86A]">·</span>
           <span className="text-[#5C6B64]">
-            هاد الشهر:{' '}
+            {s.monthShort}{' '}
             <strong className="text-[#0F3D2E]">{formatMoney(currentMonthTotal)}</strong>
           </span>
         </div>
@@ -202,7 +218,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-              {editingExpenseId ? 'تعديل المصروف' : 'زيد مصروف جديد'}
+              {editingExpenseId ? s.editFormTitle : s.addFormTitle}
             </h2>
             {editingExpenseId && (
               <button
@@ -211,7 +227,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                 className="min-h-[34px] px-3 rounded-xl border border-[#C9A86A]/65 text-xs font-semibold text-[#5C6B64] hover:text-[#0F3D2E] hover:bg-[#EFE2C6]/60 inline-flex items-center gap-1 transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>إلغاء التعديل</span>
+                <span>{s.cancelEdit}</span>
               </button>
             )}
           </div>
@@ -219,7 +235,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block sm:col-span-2">
               <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                شنو شريت؟
+                {s.itemLabel}
               </span>
               <input
                 type="text"
@@ -228,14 +244,14 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                   setTitle(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="مثال: تقدية، قهوة، كرا، ماء وضو..."
+                placeholder={s.itemPlaceholder}
                 className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-medium focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
               />
             </label>
 
             <label className="block">
               <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                شحال خلصت؟ (درهم)
+                {s.amountLabel} ({c.currencyUnit})
               </span>
               <input
                 type="number"
@@ -247,14 +263,14 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                   setAmount(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="مثال: 120"
+                placeholder="120"
                 className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] font-bold text-lg tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
               />
             </label>
 
             <label className="block">
               <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-                التاريخ
+                {c.date}
               </span>
               <input
                 type="date"
@@ -267,11 +283,12 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
 
           <div>
             <span className="block text-xs font-semibold text-[#0F3D2E] mb-2">
-              من أي قسم؟
+              {s.categoryLabel}
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {CATEGORIES.map((cat) => {
                 const active = category === cat.id;
+                const catLocale = getLocalizedCategory(language, cat.id);
                 return (
                   <button
                     key={cat.id}
@@ -283,7 +300,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                         : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/45 hover:bg-[#EFE2C6]/60'
                     }`}
                   >
-                    {cat.label} ({splitRatios[cat.id]}%)
+                    {catLocale.label} ({splitRatios[cat.id]}%)
                   </button>
                 );
               })}
@@ -292,7 +309,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
 
           <div>
             <span className="block text-xs font-semibold text-[#0F3D2E] mb-2">
-              منين غادي ينقص؟
+              {s.walletLabel}
             </span>
             <div className="flex flex-wrap gap-2">
               {wallets.map((w) => {
@@ -312,7 +329,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                       className="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0"
                       style={{ backgroundColor: w.color }}
                     />
-                    <span>{w.name}</span>
+                    <span>{getWalletDisplayName(w, language)}</span>
                   </button>
                 );
               })}
@@ -321,13 +338,13 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
 
           <label className="block">
             <span className="block text-xs font-semibold text-[#0F3D2E] mb-1.5">
-              ملاحظة (اختياري)
+              {c.noteOptional}
             </span>
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="أي تفاصيل إضافية..."
+              placeholder={s.notePlaceholder}
               className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 text-[#0F3D2E] text-sm focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
             />
           </label>
@@ -344,7 +361,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
               className="flex-1 min-h-[48px] rounded-xl gold-button flex items-center justify-center gap-2 text-base"
             >
               <Save className="w-5 h-5" />
-              <span>{editingExpenseId ? 'حفظ التعديل' : 'حفظ'}</span>
+              <span>{editingExpenseId ? s.saveEditBtn : s.saveBtn}</span>
             </button>
             {editingExpenseId && (
               <button
@@ -352,7 +369,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                 onClick={handleCancelEdit}
                 className="min-h-[48px] px-5 rounded-xl border border-[#C9A86A]/65 text-[#0F3D2E] text-sm font-semibold hover:bg-[#EFE2C6]/60 transition-colors"
               >
-                إلغاء
+                {c.cancel}
               </button>
             )}
           </div>
@@ -363,28 +380,29 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
           <div className="space-y-4">
             <div>
               <p className="text-xs font-semibold text-[#9E7B3B]">
-                وضعية قسم {CATEGORY_MAP[category].label} · {formatMonthLabel(monthKeyOfDate)}
+                {s.impactStatusPrefix} {selectedCatLocale.label} ·{' '}
+                {getLocalizedMonthLabel(language, monthKeyOfDate)}
               </p>
               <h3 className="font-display text-xl font-bold text-[#0F3D2E] mt-1">
-                {CATEGORY_MAP[category].description}
+                {selectedCatLocale.description}
               </h3>
             </div>
 
             <div className="divide-y gold-divider text-sm">
               <div className="py-2.5 flex items-center justify-between">
-                <span className="text-[#5C6B64]">المخطط من الدخل</span>
+                <span className="text-[#5C6B64]">{s.plannedFromIncome}</span>
                 <span className="font-bold text-[#0F3D2E] tabular-nums">
                   {formatMoney(selectedCatSummary.plannedAmount)}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between">
-                <span className="text-[#5C6B64]">صرفت قبل</span>
+                <span className="text-[#5C6B64]">{s.spentBefore}</span>
                 <span className="font-semibold text-[#132A22] tabular-nums">
                   {formatMoney(selectedCatSummary.spentAmount)}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between">
-                <span className="text-[#5C6B64]">الباقي دابا</span>
+                <span className="text-[#5C6B64]">{s.remainingNow}</span>
                 <span
                   className={`font-bold tabular-nums ${
                     selectedCatSummary.remainingAmount < 0
@@ -397,7 +415,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
               </div>
               {Number.isFinite(numericAmount) && numericAmount > 0 && (
                 <div className="py-2.5 flex items-center justify-between">
-                  <span className="font-semibold text-[#0F3D2E]">الباقي بعد هاد المصروف</span>
+                  <span className="font-semibold text-[#0F3D2E]">{s.remainingAfter}</span>
                   <span
                     className={`font-bold tabular-nums ${
                       afterRemaining < 0 ? 'text-[#B42318]' : 'text-[#156E4B]'
@@ -411,7 +429,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
           </div>
 
           <p className="text-xs text-[#5C6B64] pt-3 border-t gold-divider leading-relaxed">
-            بعد الحفظ، كيتنقص هاد المبلغ أوتوماتيك من صفحة تقسيم الدخل ومن صفحة النتيجة الحقيقية.
+            {s.impactFooter}
           </p>
         </div>
       </section>
@@ -420,7 +438,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h2 className="font-display text-xl font-bold text-[#0F3D2E]">
-            سجل النفقات ({filteredExpenses.length})
+            {s.ledgerTitle} ({filteredExpenses.length})
           </h2>
 
           <div className="flex items-center gap-1 p-1 bg-[#EFE2C6]/65 rounded-xl overflow-x-auto max-w-full min-w-0">
@@ -433,20 +451,20 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                   : 'text-[#0F3D2E] hover:bg-[#FFFDF9]/70'
               }`}
             >
-              الكل
+              {c.all}
             </button>
-            {CATEGORIES.map((c) => (
+            {CATEGORIES.map((cat) => (
               <button
-                key={c.id}
+                key={cat.id}
                 type="button"
-                onClick={() => setFilterCat(c.id)}
+                onClick={() => setFilterCat(cat.id)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  filterCat === c.id
+                  filterCat === cat.id
                     ? 'bg-[#0F3D2E] text-[#F9F4EB]'
                     : 'text-[#0F3D2E] hover:bg-[#FFFDF9]/70'
                 }`}
               >
-                {c.label}
+                {getLocalizedCategory(language, cat.id).label}
               </button>
             ))}
           </div>
@@ -455,23 +473,23 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
         {filteredExpenses.length === 0 ? (
           <div className="gold-card rounded-2xl p-8 text-center">
             <p className="font-display text-lg font-bold text-[#0F3D2E]">
-              ما كاين حتى مصروف مسجل هنا
+              {s.emptyTitle}
             </p>
-            <p className="text-sm text-[#5C6B64] mt-1">
-              كل عملية كتسجلها كتبان هنا وكتتحسب فـ التقارير والنتيجة الحقيقية.
-            </p>
+            <p className="text-sm text-[#5C6B64] mt-1">{s.emptyDesc}</p>
           </div>
         ) : (
           <div className="gold-card rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-right">
+              <table className={`w-full text-sm ${AlignStart}`}>
                 <thead className="bg-[#EFE2C6]/45 text-[#0F3D2E] border-b gold-divider">
                   <tr>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">التاريخ</th>
-                    <th className="py-3 px-4 font-semibold">شنو شريت؟</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">القسم</th>
-                    <th className="py-3 px-4 font-semibold whitespace-nowrap">المبلغ</th>
-                    <th className="py-3 px-4 font-semibold text-left whitespace-nowrap">إجراءات</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{c.date}</th>
+                    <th className="py-3 px-4 font-semibold">{s.colItem}</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{s.colCategory}</th>
+                    <th className="py-3 px-4 font-semibold whitespace-nowrap">{c.amount}</th>
+                    <th className={`py-3 px-4 font-semibold ${AlignEnd} whitespace-nowrap`}>
+                      {c.actions}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y gold-divider">
@@ -496,17 +514,17 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                         )}
                       </td>
                       <td className="py-3 px-4 text-[#5C6B64] whitespace-nowrap">
-                        <span className="block">{CATEGORY_MAP[item.category].label}</span>
+                        <span className="block">{getLocalizedCategory(language, item.category).label}</span>
                         {item.walletId && walletMap[item.walletId] && (
                           <span className="block text-[11px] text-[#9E7B3B]">
-                            {walletMap[item.walletId].name}
+                            {getWalletDisplayName(walletMap[item.walletId], language)}
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-4 font-bold text-[#B42318] tabular-nums whitespace-nowrap">
                         -{formatMoney(item.amount)}
                       </td>
-                      <td className="py-3 px-4 text-left whitespace-nowrap">
+                      <td className={`py-3 px-4 ${AlignEnd} whitespace-nowrap`}>
                         {confirmDeleteId === item.id ? (
                           <span className="inline-flex items-center gap-2 text-xs">
                             <button
@@ -518,14 +536,14 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                               }}
                               className="font-bold text-[#B42318] hover:underline"
                             >
-                              تأكيد
+                              {c.confirm}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
                               className="text-[#5C6B64] hover:underline"
                             >
-                              إلغاء
+                              {c.cancel}
                             </button>
                           </span>
                         ) : (
@@ -533,16 +551,16 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStartEdit(item)}
-                              aria-label="تعديل المصروف"
+                              aria-label={s.editAria}
                               className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg border border-[#C9A86A]/55 text-xs font-semibold text-[#0F3D2E] hover:bg-[#EFE2C6]/65 transition-colors"
                             >
                               <Pencil className="w-3.5 h-3.5" />
-                              <span>تعديل</span>
+                              <span>{c.edit}</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(item.id)}
-                              aria-label="حذف المصروف"
+                              aria-label={s.deleteAria}
                               className="p-2 text-[#5C6B64] hover:text-[#B42318] transition-colors rounded-lg"
                             >
                               <Trash2 className="w-4 h-4" />

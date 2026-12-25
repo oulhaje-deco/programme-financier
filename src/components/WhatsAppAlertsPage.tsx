@@ -15,14 +15,10 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import {
-  AppData,
-  WhatsAppAlertSettings,
-} from '../types';
-import {
-  buildAllWhatsAppPreviews,
-  buildWhatsAppHref,
-} from '../utils/finance';
+import { AppData, WhatsAppAlertSettings } from '../types';
+import { buildWhatsAppHref } from '../utils/finance';
+import { buildLocalizedWaPreviews, getPageStrings } from '../utils/locales';
+import { TRANSLATIONS } from '../utils/i18n';
 import {
   buildWaEventMessage,
   buildWaMeUrl,
@@ -48,6 +44,11 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
   onResetAllData,
   onNotify,
 }) => {
+  const language = data.settings.language;
+  const p = getPageStrings(language);
+  const s = p.waAlerts;
+  const c = p.common;
+
   const [phoneInput, setPhoneInput] = useState(data.whatsapp.phoneNumber);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -73,32 +74,29 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
 
   const handleRefreshOfflineCache = async () => {
     if (!('serviceWorker' in navigator)) {
-      onNotify('هاد المتصفح ما كيدعمش Service Worker');
+      onNotify(c.swUnsupported);
       return;
     }
     try {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map((r) => r.update()));
       setSwActive(regs.length > 0);
-      onNotify(
-        regs.length > 0
-          ? 'تم تحديث الكاش للعمل بدون انترنت'
-          : 'سيتم تفعيل الوضع بدون انترنت تلقائياً',
-      );
+      onNotify(regs.length > 0 ? c.cacheUpdated : c.cacheAuto);
     } catch {
-      onNotify('تعذر تحديث الكاش دابا');
+      onNotify(c.cacheFailed);
     }
   };
 
   const previews = useMemo(
     () =>
-      buildAllWhatsAppPreviews(
+      buildLocalizedWaPreviews(
+        language,
         data.incomes,
         data.expenses,
         data.challenges,
         data.splitRatios,
       ),
-    [data.incomes, data.expenses, data.challenges, data.splitRatios],
+    [language, data.incomes, data.expenses, data.challenges, data.splitRatios],
   );
 
   const selectedPreviews = useMemo(
@@ -117,7 +115,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
   const normalizedDraftPhone = normalizeWaPhone(phoneInput || data.whatsapp.phoneNumber);
   const hasValidTestPhone = normalizedDraftPhone.length >= 9;
   const testWaHref = hasValidTestPhone
-    ? buildWaMeUrl(normalizedDraftPhone, buildWaEventMessage('test'))
+    ? buildWaMeUrl(normalizedDraftPhone, buildWaEventMessage('test', {}, language))
     : '';
 
   const handleSavePhone = (e: React.FormEvent) => {
@@ -133,35 +131,33 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
 
     if (!normalized) {
       setTestFeedback(null);
-      onNotify('تم مسح رقم WhatsApp');
+      onNotify(s.phoneClearedMsg);
       return;
     }
 
-    onNotify(`تم حفظ رقم WhatsApp بنجاح (${normalized})`);
+    onNotify(`${s.phoneSavedMsg} (${normalized})`);
   };
 
   const handleToggle = (key: keyof WhatsAppAlertSettings) => {
-    const nextSettings: WhatsAppAlertSettings = {
+    onUpdateWhatsApp({
       ...data.whatsapp,
       [key]: !data.whatsapp[key],
-    };
-    onUpdateWhatsApp(nextSettings);
+    });
   };
 
   const handleTestMissingPhone = () => {
-    const msg = 'عافاك دخل وحفظ رقم WhatsApp ديالك أولاً بصيغة 212XXXXXXXX (بلا +)';
-    setTestFeedback({ ok: false, message: msg });
-    onNotify(msg);
+    setTestFeedback({ ok: false, message: s.testMissingPhone });
+    onNotify(s.testMissingPhone);
   };
 
   const handleCopy = async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
-      onNotify('تم نسخ الرسالة');
+      onNotify(s.copyDone);
       window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
     } catch {
-      onNotify('ما قدرناش ننسخ الرسالة تلقائياً');
+      onNotify(s.copyFail);
     }
   };
 
@@ -173,7 +169,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
       const content = typeof reader.result === 'string' ? reader.result : '';
       const parsed = parseBackupJson(content);
       if (!parsed) {
-        onNotify('الملف ما صحيحش، اختار نسخة احتياطية صالحة');
+        onNotify(s.invalidBackupMsg);
         return;
       }
       onImportData(parsed);
@@ -188,10 +184,10 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
       {/* Header */}
       <div className="pb-4 border-b gold-divider">
         <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
-          التنبيهات · WhatsApp
+          {s.eyebrow}
         </p>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
-          تنبيهات WhatsApp والنسخ الاحتياطي
+          {s.title}
         </h1>
       </div>
 
@@ -203,10 +199,10 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
           </div>
           <div>
             <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-              رقم WhatsApp ديالك
+              {s.phoneTitle}
             </h2>
             <p className="text-xs text-[#5C6B64] mt-0.5 leading-relaxed">
-              كتدخلو مرة وحدة هنا باش توجد ليك كل الرسائل وتصيفطها مباشرة لراسك بضغطة وحدة.
+              {s.phoneDesc}
             </p>
           </div>
         </div>
@@ -225,11 +221,10 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
             className="min-h-[46px] px-6 rounded-xl gold-button inline-flex items-center justify-center gap-2 text-sm whitespace-nowrap shrink-0"
           >
             <Save className="w-4 h-4" />
-            <span>حفظ الرقم</span>
+            <span>{s.savePhoneBtn}</span>
           </button>
         </form>
 
-        {/* Simple wa.me Link Status */}
         <div
           className={`rounded-xl p-4 border space-y-3 text-xs leading-relaxed ${
             normalizedSavedPhone.length >= 9
@@ -243,14 +238,14 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                 <>
                   <CheckCircle2 className="w-4 h-4 text-[#156E4B] shrink-0" />
                   <span>
-                    جاهز للإرسال عبر رابط wa.me ({selectedPreviews.length} من 7 تنبيهات مفعّلة)
+                    {s.readyTitle} ({selectedPreviews.length} / {previews.length})
                   </span>
                 </>
               ) : (
                 <>
                   <MessageCircle className="w-4 h-4 text-[#9E7B3B] shrink-0" />
                   <span>
-                    الاختيارات محفوظة ({selectedPreviews.length} من 7 تنبيهات مفعّلة)
+                    {s.savedTitle} ({selectedPreviews.length} / {previews.length})
                   </span>
                 </>
               )}
@@ -263,14 +258,13 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => {
-                    const okMsg = 'تم فتح WhatsApp للتجربة بالرسالة جاهزة ✅';
-                    setTestFeedback({ ok: true, message: okMsg });
-                    onNotify(okMsg);
+                    setTestFeedback({ ok: true, message: s.testOkMsg });
+                    onNotify(s.testOkMsg);
                   }}
                   className="min-h-[36px] px-3.5 rounded-lg border border-[#0F3D2E] bg-[#FFFDF9] text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5 text-[#9E7B3B]" />
-                  <span>اختبار WhatsApp</span>
+                  <span>{s.testBtn}</span>
                 </a>
               ) : (
                 <button
@@ -279,7 +273,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                   className="min-h-[36px] px-3.5 rounded-lg border border-[#0F3D2E] bg-[#FFFDF9] text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
                 >
                   <Send className="w-3.5 h-3.5 text-[#9E7B3B]" />
-                  <span>اختبار WhatsApp</span>
+                  <span>{s.testBtn}</span>
                 </button>
               )}
 
@@ -291,7 +285,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                   className="min-h-[36px] px-3.5 rounded-lg border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>فتح الكل فـ WhatsApp</span>
+                  <span>{s.openAllBtn}</span>
                 </a>
               )}
             </div>
@@ -311,11 +305,11 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
           )}
 
           <p>
-            التطبيق خدام بالطريقة الساهلة ديال رابط{' '}
+            {s.statusDescPre}{' '}
             <span className="font-semibold" dir="ltr">
               https://wa.me/{normalizedDraftPhone || '212XXXXXXXX'}
             </span>{' '}
-            بلا تعقيد. دخل رقمك بصيغة <span className="font-semibold" dir="ltr">212XXXXXXXX</span> (بلا +) وجرّب بزر «اختبار WhatsApp».
+            {s.statusDescPost}
           </p>
         </div>
       </section>
@@ -324,10 +318,10 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-[#0F3D2E]">
-            الرسائل والتنبيهات الـ 7 (بالأرقام الحقيقية ديالك)
+            {s.templatesTitle}
           </h2>
           <span className="text-xs font-semibold text-[#9E7B3B] tabular-nums">
-            المختارة: {selectedPreviews.length} / {previews.length}
+            {s.selectedCount} {selectedPreviews.length} / {previews.length}
           </span>
         </div>
 
@@ -336,10 +330,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
             const enabled = Boolean(data.whatsapp[item.key]);
             const waHref = buildWhatsAppHref(data.whatsapp.phoneNumber, item.message);
             return (
-              <div
-                key={item.id}
-                className="gold-card rounded-2xl p-5 space-y-3"
-              >
+              <div key={item.id} className="gold-card rounded-2xl p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b gold-divider">
                   <div>
                     <h3 className="font-display text-base font-bold text-[#0F3D2E]">
@@ -359,7 +350,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                         : 'bg-[#F9F4EB] text-[#5C6B64] border border-[#C9A86A]/45'
                     }`}
                   >
-                    {enabled ? 'مفعّل' : 'متوقف'}
+                    {enabled ? s.enabled : s.disabled}
                   </button>
                 </div>
 
@@ -375,7 +366,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                     className="min-h-[40px] px-4 rounded-xl gold-button inline-flex items-center gap-1.5 text-xs whitespace-nowrap"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>إرسال لواتساب</span>
+                    <span>{s.sendWaBtn}</span>
                   </a>
                   <button
                     type="button"
@@ -385,12 +376,12 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                     {copiedId === item.id ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-[#156E4B]" />
-                        <span>تم النسخ</span>
+                        <span>{s.copiedBtn}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        <span>نسخ الرسالة</span>
+                        <span>{s.copyBtn}</span>
                       </>
                     )}
                   </button>
@@ -405,10 +396,10 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
       <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
         <div>
           <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-            حفظ البيانات والنسخة الاحتياطية
+            {s.backupTitle}
           </h2>
           <p className="text-xs text-[#5C6B64] mt-0.5 leading-relaxed">
-            جميع البيانات محفوظة أوتوماتيك فـ هاد المتصفح. تقدر تاخد نسخة احتياطية JSON وتسترجعها فـ أي وقت.
+            {s.backupDesc}
           </p>
         </div>
 
@@ -420,10 +411,8 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
               <WifiOff className="w-4 h-4 text-[#9E7B3B] shrink-0" />
             )}
             <span>
-              {isOnline ? 'متصل بالانترنت' : 'وضع بدون انترنت (Offline)'} ·{' '}
-              {swActive
-                ? 'التطبيق مخزن للعمل بدون انترنت'
-                : 'جاري تجهيز التخزين للعمل بدون انترنت'}
+              {isOnline ? c.onlineStatus : c.offlineStatus} ·{' '}
+              {swActive ? c.swActive : c.swPreparing}
             </span>
           </div>
           <button
@@ -432,23 +421,23 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
             className="min-h-[34px] px-3 rounded-lg border border-[#C9A86A]/70 text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/60 transition-colors whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>تحديث الكاش</span>
+            <span>{c.refreshCache}</span>
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <PWAInstallButton variant="card" />
+          <PWAInstallButton variant="card" language={language} />
 
           <button
             type="button"
             onClick={() => {
               exportBackupJson(data);
-              onNotify('تم تحميل النسخة الاحتياطية');
+              onNotify(TRANSLATIONS[language].settings.backupSavedMsg);
             }}
             className="min-h-[42px] px-4 rounded-xl bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap"
           >
             <Download className="w-4 h-4 text-[#C9A86A]" />
-            <span>تحميل نسخة احتياطية</span>
+            <span>{s.downloadBtn}</span>
           </button>
 
           <button
@@ -457,7 +446,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
             className="min-h-[42px] px-4 rounded-xl border border-[#C9A86A] text-[#0F3D2E] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#EFE2C6]/60 transition-colors whitespace-nowrap"
           >
             <Upload className="w-4 h-4" />
-            <span>استرجاع نسخة</span>
+            <span>{s.restoreBtn}</span>
           </button>
           <input
             ref={fileInputRef}
@@ -472,14 +461,12 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
             onClick={onLoadSampleData}
             className="min-h-[42px] px-4 rounded-xl border border-[#C9A86A]/60 text-[#0F3D2E] text-xs font-semibold hover:bg-[#EFE2C6]/60 transition-colors whitespace-nowrap"
           >
-            تحميل أمثلة جاهزة
+            {s.sampleBtn}
           </button>
         </div>
 
         <div className="pt-4 border-t gold-divider flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-[#5C6B64]">
-            مسح جميع البيانات المسجلة نهائياً من هاد الجهاز
-          </span>
+          <span className="text-xs text-[#5C6B64]">{s.resetDesc}</span>
           {confirmReset ? (
             <div className="flex items-center gap-2 text-xs font-semibold">
               <button
@@ -491,14 +478,14 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                 }}
                 className="min-h-[36px] px-3.5 rounded-lg bg-[#B42318] text-white"
               >
-                تأكيد المسح الكامل
+                {s.resetConfirmBtn}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
                 className="min-h-[36px] px-3.5 rounded-lg border border-[#C9A86A] text-[#0F3D2E]"
               >
-                إلغاء
+                {c.cancel}
               </button>
             </div>
           ) : (
@@ -508,7 +495,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
               className="min-h-[38px] px-3.5 rounded-xl border border-[#B42318]/45 text-[#B42318] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#FDF4F2] transition-colors"
             >
               <Trash2 className="w-4 h-4" />
-              <span>مسح الكل</span>
+              <span>{s.resetAllBtn}</span>
             </button>
           )}
         </div>

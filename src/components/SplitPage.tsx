@@ -8,11 +8,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AppLanguage,
   CATEGORIES,
   CategoryId,
   DEFAULT_SPLIT_RATIOS,
   ExpenseEntry,
-  INCOME_SOURCE_LABELS,
   IncomeEntry,
   SplitRatios,
 } from '../types';
@@ -20,16 +20,23 @@ import {
   calculateCategoryBreakdown,
   formatDateDisplay,
   formatMoney,
-  formatMonthLabel,
   getCurrentMonthKey,
   getMonthKey,
   getPreviousMonthKey,
-  getVariableIncomeAdvice,
   round2,
   sumIncome,
 } from '../utils/finance';
+import { getLanguageDir } from '../utils/i18n';
+import {
+  getLocalizedCategory,
+  getLocalizedIncomeSource,
+  getLocalizedMonthLabel,
+  getLocalizedVariableAdvice,
+  getPageStrings,
+} from '../utils/locales';
 
 interface SplitPageProps {
+  language: AppLanguage;
   incomes: IncomeEntry[];
   expenses: ExpenseEntry[];
   splitRatios: SplitRatios;
@@ -40,14 +47,8 @@ interface SplitPageProps {
   onConsumeAutoOpenEditor?: () => void;
 }
 
-const PRESET_EXAMPLES = [
-  { label: 'دخلة صغيرة (مياوم)', amount: 300 },
-  { label: 'دخلة كبيرة', amount: 1000 },
-  { label: 'شهر هابط', amount: 3000 },
-  { label: 'شهر طالع', amount: 8000 },
-];
-
 export const SplitPage: React.FC<SplitPageProps> = ({
+  language,
   incomes,
   expenses,
   splitRatios,
@@ -57,6 +58,19 @@ export const SplitPage: React.FC<SplitPageProps> = ({
   autoOpenEditor = false,
   onConsumeAutoOpenEditor,
 }) => {
+  const p = getPageStrings(language);
+  const s = p.split;
+  const c = p.common;
+  const isRtl = getLanguageDir(language) === 'rtl';
+  const AlignStart = isRtl ? 'text-right' : 'text-left';
+
+  const presetExamples = [
+    { label: s.presetSmall, amount: 300 },
+    { label: s.presetBig, amount: 1000 },
+    { label: s.presetLowMonth, amount: 3000 },
+    { label: s.presetHighMonth, amount: 8000 },
+  ];
+
   const [testAmount, setTestAmount] = useState('1000');
   const [isEditingRatios, setIsEditingRatios] = useState(autoOpenEditor);
   const [draftRatios, setDraftRatios] = useState<SplitRatios>(splitRatios);
@@ -127,8 +141,8 @@ export const SplitPage: React.FC<SplitPageProps> = ({
   );
 
   const advice = useMemo(
-    () => getVariableIncomeAdvice(monthTotal, prevMonthTotal),
-    [monthTotal, prevMonthTotal],
+    () => getLocalizedVariableAdvice(language, monthTotal, prevMonthTotal),
+    [language, monthTotal, prevMonthTotal],
   );
 
   const calcNum = Number(testAmount);
@@ -140,10 +154,10 @@ export const SplitPage: React.FC<SplitPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b gold-divider">
         <div>
           <p className="text-xs font-semibold text-[#9E7B3B] mb-1">
-            تقسيم الدخل · النسب القابلة للتعديل (100%)
+            {s.eyebrow}
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F3D2E] text-balance">
-            فين غادي يمشي دخلي؟
+            {s.title}
           </h1>
         </div>
 
@@ -158,11 +172,11 @@ export const SplitPage: React.FC<SplitPageProps> = ({
             }`}
           >
             <SlidersHorizontal className="w-4 h-4" />
-            <span>{isEditingRatios ? 'إغلاق التعديل' : 'تعديل نسب التقسيم'}</span>
+            <span>{isEditingRatios ? s.closeEditorBtn : s.editRatiosBtn}</span>
           </button>
 
           <label className="flex items-center gap-2 text-sm shrink-0">
-            <span className="text-xs font-semibold text-[#5C6B64]">الشهر:</span>
+            <span className="text-xs font-semibold text-[#5C6B64]">{s.monthLabel}</span>
             <select
               value={selectedMonth}
               onChange={(e) => onSelectMonth(e.target.value)}
@@ -170,7 +184,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
             >
               {availableMonths.map((mk) => (
                 <option key={mk} value={mk}>
-                  {formatMonthLabel(mk)}
+                  {getLocalizedMonthLabel(language, mk)}
                 </option>
               ))}
             </select>
@@ -187,51 +201,52 @@ export const SplitPage: React.FC<SplitPageProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b gold-divider">
             <div>
               <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-                تعديل نسب التقسيم الأوتوماتيكي
+                {s.editorTitle}
               </h2>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                بدّل النسبة ديال كل قسم كيما يناسب الخدمة ديالك، وخاص المجموع يكون 100% بالضبط.
-              </p>
+              <p className="text-xs text-[#5C6B64] mt-0.5">{s.editorDesc}</p>
             </div>
             <span
               className={`font-display text-base font-bold tabular-nums whitespace-nowrap ${
                 isDraftValid ? 'text-[#156E4B]' : 'text-[#B42318]'
               }`}
             >
-              المجموع: {draftTotal}%
+              {s.totalLabel} {draftTotal}%
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {CATEGORIES.map((cat) => (
-              <label
-                key={cat.id}
-                className="rounded-xl p-3.5 bg-[#F9F4EB] border border-[#C9A86A]/45 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <span className="block text-sm font-bold text-[#0F3D2E]">
-                    {cat.label}
-                  </span>
-                  <span className="block text-[11px] text-[#5C6B64] truncate">
-                    {cat.description}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    max="100"
-                    step="any"
-                    value={draftRatios[cat.id]}
-                    onChange={(e) => handleDraftChange(cat.id, e.target.value)}
-                    aria-label={`نسبة ${cat.label}`}
-                    className="w-20 min-h-[42px] px-2.5 rounded-lg bg-[#FFFDF9] border border-[#C9A86A] text-center font-bold text-[#0F3D2E] tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
-                  />
-                  <span className="text-sm font-bold text-[#9E7B3B]">%</span>
-                </div>
-              </label>
-            ))}
+            {CATEGORIES.map((cat) => {
+              const catLocale = getLocalizedCategory(language, cat.id);
+              return (
+                <label
+                  key={cat.id}
+                  className="rounded-xl p-3.5 bg-[#F9F4EB] border border-[#C9A86A]/45 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <span className="block text-sm font-bold text-[#0F3D2E]">
+                      {catLocale.label}
+                    </span>
+                    <span className="block text-[11px] text-[#5C6B64] truncate">
+                      {catLocale.description}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      max="100"
+                      step="any"
+                      value={draftRatios[cat.id]}
+                      onChange={(e) => handleDraftChange(cat.id, e.target.value)}
+                      aria-label={catLocale.label}
+                      className="w-20 min-h-[42px] px-2.5 rounded-lg bg-[#FFFDF9] border border-[#C9A86A] text-center font-bold text-[#0F3D2E] tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+                    />
+                    <span className="text-sm font-bold text-[#9E7B3B]">%</span>
+                  </div>
+                </label>
+              );
+            })}
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
@@ -242,10 +257,10 @@ export const SplitPage: React.FC<SplitPageProps> = ({
               role="status"
             >
               {isDraftValid
-                ? 'ممتاز! المجموع كيساوي 100% بالضبط، جاهز للحفظ.'
+                ? s.exactOk
                 : draftDiff > 0
-                ? `باقي ناقصك ${draftDiff}% باش توصل لـ 100%.`
-                : `زايد ${Math.abs(draftDiff)}% فوق 100%، نقص شوية من شي قسم.`}
+                ? `${s.missingPct} ${draftDiff}%`
+                : `${s.extraPct} ${Math.abs(draftDiff)}%`}
             </p>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -255,7 +270,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                 className="min-h-[42px] px-3.5 rounded-xl border border-[#C9A86A]/70 text-xs font-semibold text-[#0F3D2E] inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>النسب الأصلية (50/25/10/5/5/5)</span>
+                <span>{s.resetDefaults}</span>
               </button>
               <button
                 type="button"
@@ -263,7 +278,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                 className="min-h-[42px] px-3.5 rounded-xl border border-[#C9A86A]/50 text-xs font-semibold text-[#5C6B64] inline-flex items-center gap-1 hover:text-[#0F3D2E] transition-colors whitespace-nowrap"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>إلغاء</span>
+                <span>{c.cancel}</span>
               </button>
               <button
                 type="submit"
@@ -275,7 +290,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                 }`}
               >
                 <Check className="w-4 h-4" />
-                <span>حفظ النسب</span>
+                <span>{s.saveRatiosBtn}</span>
               </button>
             </div>
           </div>
@@ -285,15 +300,15 @@ export const SplitPage: React.FC<SplitPageProps> = ({
       {/* Variable Income Smart Advice */}
       <section
         className={`rounded-2xl p-4 sm:p-5 border flex items-start gap-3 ${
-          advice.trend === 'down'
+          advice.tone === 'down'
             ? 'bg-[#FDF4F2] border-[#D98276] text-[#7A2018]'
-            : advice.trend === 'up'
+            : advice.tone === 'up'
             ? 'bg-[#EAF4EF] border-[#7AB59C] text-[#0F3D2E]'
             : 'gold-card text-[#0F3D2E]'
         }`}
       >
         <div className="mt-0.5 shrink-0">
-          {advice.trend === 'down' ? (
+          {advice.tone === 'down' ? (
             <AlertTriangle className="w-5 h-5 text-[#B42318]" />
           ) : (
             <TrendingUp className="w-5 h-5 text-[#156E4B]" />
@@ -309,21 +324,22 @@ export const SplitPage: React.FC<SplitPageProps> = ({
       <section className="rounded-2xl p-5 bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <p className="text-xs text-[#E8D8B5]">
-            مجموع الدخل الحقيقي لـ {formatMonthLabel(selectedMonth)}
+            {s.monthTotalLabel} {getLocalizedMonthLabel(language, selectedMonth)}
           </p>
           <p className="font-display text-3xl font-bold text-[#C9A86A] tabular-nums mt-1">
             {formatMoney(monthTotal)}
           </p>
         </div>
         <p className="text-xs text-[#F9F4EB]/80 max-w-xs leading-relaxed">
-          كل دخلة كتدخل كتتقسم أوتوماتيك بنفس النسب. وكل مصروف فـ صفحة النفقات كيتنقص من القسم ديالو هنا مباشرة.
+          {s.monthTotalDesc}
         </p>
       </section>
 
       {/* 6 Categories Breakdown Grid */}
       <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {breakdown.map((item) => {
-          const cfg = CATEGORIES.find((c) => c.id === item.id)!;
+          const cfg = CATEGORIES.find((cat) => cat.id === item.id)!;
+          const catLocale = getLocalizedCategory(language, item.id);
           const spentRatio =
             item.plannedAmount > 0
               ? Math.min(100, Math.round((item.spentAmount / item.plannedAmount) * 100))
@@ -338,9 +354,9 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-                      {cfg.label}
+                      {catLocale.label}
                     </h2>
-                    <p className="text-xs text-[#5C6B64] mt-0.5">{cfg.description}</p>
+                    <p className="text-xs text-[#5C6B64] mt-0.5">{catLocale.description}</p>
                   </div>
                   <span className="font-display text-lg font-bold text-[#9E7B3B] tabular-nums shrink-0">
                     {item.plannedPercent}%
@@ -349,19 +365,19 @@ export const SplitPage: React.FC<SplitPageProps> = ({
 
                 <div className="mt-4 pt-3 border-t gold-divider space-y-2 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#5C6B64]">المخصص من الدخل</span>
+                    <span className="text-[#5C6B64]">{s.plannedLabel}</span>
                     <span className="font-bold text-[#0F3D2E] tabular-nums">
                       {formatMoney(item.plannedAmount)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#5C6B64]">اللي تصرف</span>
+                    <span className="text-[#5C6B64]">{s.spentLabel}</span>
                     <span className="font-semibold text-[#132A22] tabular-nums">
                       {formatMoney(item.spentAmount)}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-[#5C6B64]">{isOver ? 'الزيادة' : 'الباقي'}</span>
+                    <span className="text-[#5C6B64]">{isOver ? s.overLabel : s.remainingLabel}</span>
                     <span
                       className={`font-bold tabular-nums ${
                         isOver ? 'text-[#B42318]' : 'text-[#156E4B]'
@@ -384,7 +400,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                   />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-[#5C6B64]">
-                  <span>{isOver ? 'فتتي المبلغ المخطط' : 'مستعمل من القسم'}</span>
+                  <span>{isOver ? s.overHint : s.usedHint}</span>
                   <span className="tabular-nums font-semibold">{spentRatio}%</span>
                 </div>
               </div>
@@ -393,16 +409,14 @@ export const SplitPage: React.FC<SplitPageProps> = ({
         })}
       </section>
 
-      {/* Interactive Calculator with the 4 Exact Examples */}
+      {/* Interactive Calculator */}
       <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-              جرّب تقسّم أي مبلغ
+              {s.calcTitle}
             </h2>
-            <p className="text-xs text-[#5C6B64]">
-              اختر مثال جاهز ولا دخل أي مبلغ بالدرهم
-            </p>
+            <p className="text-xs text-[#5C6B64]">{s.calcDesc}</p>
           </div>
 
           <input
@@ -411,13 +425,13 @@ export const SplitPage: React.FC<SplitPageProps> = ({
             min="0"
             value={testAmount}
             onChange={(e) => setTestAmount(e.target.value)}
-            aria-label="مبلغ للتجربة"
+            aria-label={s.calcAria}
             className="w-full sm:w-44 min-h-[42px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A] text-[#0F3D2E] font-bold tabular-nums focus:outline-none focus:border-[#0F3D2E]"
           />
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {PRESET_EXAMPLES.map((ex) => {
+          {presetExamples.map((ex) => {
             const active = Number(testAmount) === ex.amount;
             return (
               <button
@@ -430,7 +444,7 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                     : 'bg-[#F9F4EB] text-[#0F3D2E] border border-[#C9A86A]/50 hover:bg-[#EFE2C6]/65'
                 }`}
               >
-                {ex.label}: {ex.amount} درهم
+                {ex.label}: {ex.amount} {c.currencyUnit}
               </button>
             );
           })}
@@ -439,13 +453,14 @@ export const SplitPage: React.FC<SplitPageProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
           {CATEGORIES.map((cat) => {
             const pct = splitRatios[cat.id];
+            const catLocale = getLocalizedCategory(language, cat.id);
             return (
               <div
                 key={cat.id}
                 className="rounded-xl p-3 bg-[#F9F4EB] border border-[#C9A86A]/35 text-center"
               >
                 <p className="text-xs text-[#5C6B64] font-medium">
-                  {cat.label} ({pct}%)
+                  {catLocale.label} ({pct}%)
                 </p>
                 <p className="font-display text-base font-bold text-[#0F3D2E] tabular-nums mt-1">
                   {validCalc ? formatMoney(round2(calcNum * (pct / 100))) : '—'}
@@ -460,19 +475,19 @@ export const SplitPage: React.FC<SplitPageProps> = ({
       {monthIncomes.length > 0 && (
         <section className="space-y-3">
           <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-            تفاصيل تقسيم كل دخلة فـ {formatMonthLabel(selectedMonth)}
+            {s.tableTitle} {getLocalizedMonthLabel(language, selectedMonth)}
           </h2>
           <div className="gold-card rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs sm:text-sm text-right">
+              <table className={`w-full text-xs sm:text-sm ${AlignStart}`}>
                 <thead className="bg-[#EFE2C6]/45 text-[#0F3D2E] border-b gold-divider">
                   <tr>
-                    <th className="py-3 px-3 font-semibold whitespace-nowrap">التاريخ</th>
-                    <th className="py-3 px-3 font-semibold whitespace-nowrap">المصدر</th>
-                    <th className="py-3 px-3 font-semibold whitespace-nowrap">المبلغ</th>
-                    {CATEGORIES.map((c) => (
-                      <th key={c.id} className="py-3 px-3 font-semibold whitespace-nowrap">
-                        {c.label}
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">{c.date}</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">{s.colSource}</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">{c.amount}</th>
+                    {CATEGORIES.map((cat) => (
+                      <th key={cat.id} className="py-3 px-3 font-semibold whitespace-nowrap">
+                        {getLocalizedCategory(language, cat.id).label}
                       </th>
                     ))}
                   </tr>
@@ -484,14 +499,14 @@ export const SplitPage: React.FC<SplitPageProps> = ({
                         {formatDateDisplay(inc.date)}
                       </td>
                       <td className="py-2.5 px-3 font-medium text-[#0F3D2E] whitespace-nowrap">
-                        {INCOME_SOURCE_LABELS[inc.source]}
+                        {getLocalizedIncomeSource(language, inc.source)}
                       </td>
                       <td className="py-2.5 px-3 font-bold text-[#0F3D2E] whitespace-nowrap">
                         {formatMoney(inc.amount)}
                       </td>
-                      {CATEGORIES.map((c) => (
-                        <td key={c.id} className="py-2.5 px-3 text-[#5C6B64] whitespace-nowrap">
-                          {round2(inc.amount * (splitRatios[c.id] / 100))}
+                      {CATEGORIES.map((cat) => (
+                        <td key={cat.id} className="py-2.5 px-3 text-[#5C6B64] whitespace-nowrap">
+                          {round2(inc.amount * (splitRatios[cat.id] / 100))}
                         </td>
                       ))}
                     </tr>
