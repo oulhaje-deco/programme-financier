@@ -20,11 +20,13 @@ import {
   WalletTransfer,
 } from '../types';
 import {
+  calculateCategoryBreakdown,
   calculateWalletBalances,
   formatDateDisplay,
   formatMoney,
   getTodayISO,
   round2,
+  sumExpenses,
 } from '../utils/finance';
 import {
   SplitPreviewPref,
@@ -161,7 +163,7 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
     numericTransferAmount > 0 &&
     numericTransferAmount > fromBalance;
 
-  // Auto-split calculation strictly on the chosen amount (all vs partial)
+  // Auto-split calculation strictly on the fixed reference amount (all vs partial)
   const availableTotal = Math.max(0, summary.totalBalance);
   const parsedPartial = parseLocalizedAmount(partialAmountInput);
   const hasValidPartial = parsedPartial > 0;
@@ -171,19 +173,26 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
   const isPartialOverTotal =
     splitMode === 'partial' && hasValidPartial && effectiveSplitAmount > availableTotal;
 
-  const splitPreviewRows = useMemo(
-    () =>
-      CATEGORIES.map((cat) => {
-        const percent = splitRatios[cat.id];
-        const value = round2(effectiveSplitAmount * (percent / 100));
-        return {
-          ...cat,
-          percent,
-          value,
-        };
-      }),
-    [effectiveSplitAmount, splitRatios],
-  );
+  const totalSpentAll = useMemo(() => sumExpenses(expenses), [expenses]);
+  const totalRemainingAfterExpenses = round2(effectiveSplitAmount - totalSpentAll);
+
+  const splitPreviewRows = useMemo(() => {
+    const breakdown = calculateCategoryBreakdown(
+      effectiveSplitAmount,
+      expenses,
+      splitRatios,
+    );
+    return CATEGORIES.map((cat) => {
+      const info = breakdown.find((b) => b.id === cat.id)!;
+      return {
+        ...cat,
+        percent: info.plannedPercent,
+        original: info.plannedAmount,
+        spent: info.spentAmount,
+        remaining: info.remainingAmount,
+      };
+    });
+  }, [effectiveSplitAmount, expenses, splitRatios]);
 
   const handleOpenAdd = () => {
     setShowAddForm((prev) => !prev);
@@ -459,8 +468,8 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
               </span>
 
               {isPartialOverTotal ? (
-                <span className="font-bold text-[#B42318]">
-                  المبلغ كبر من مجموع اللي عندك بـ {formatMoney(Math.abs(unallocatedAmount))}
+                <span className="font-semibold text-[#9E7B3B]">
+                  معلومة: المبلغ كبر من الرصيد الحالي بـ {formatMoney(Math.abs(unallocatedAmount))} (التقسيم خدام عادي عليه)
                 </span>
               ) : (
                 <span className="font-bold text-[#9E7B3B]">
@@ -482,45 +491,96 @@ export const WalletsPage: React.FC<WalletsPageProps> = ({
             </span>
           </div>
 
+          {/* Reference Amount & Remaining After Expenses */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 px-4 py-3 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#5C6B64]">المبلغ المرجعي</span>
+              <span className="font-display text-lg font-bold text-[#0F3D2E] tabular-nums">
+                {formatMoney(effectiveSplitAmount)}
+              </span>
+            </div>
+            <div className="rounded-xl bg-[#0F3D2E] border border-[#C9A86A] px-4 py-3 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#E8D8B5]">المتبقي بعد النفقات</span>
+              <span
+                className={`font-display text-lg font-bold tabular-nums ${
+                  totalRemainingAfterExpenses < 0 ? 'text-[#F87171]' : 'text-[#C9A86A]'
+                }`}
+              >
+                {formatMoney(totalRemainingAfterExpenses)}
+              </span>
+            </div>
+          </div>
+
           <div className="divide-y gold-divider border border-[#C9A86A]/45 rounded-xl bg-[#FFFDF9] px-4">
-            {splitPreviewRows.map((row) => (
-              <div key={row.id} className="py-3 space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <div className="flex items-center gap-2 min-w-0">
+            {splitPreviewRows.map((row) => {
+              const barWidth =
+                row.original > 0
+                  ? Math.min(100, Math.max(0, (row.remaining / row.original) * 100))
+                  : 0;
+              return (
+                <div key={row.id} className="py-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: row.barColor }}
+                      />
+                      <span className="font-semibold text-[#0F3D2E]">{row.label}</span>
+                      <span className="text-xs text-[#5C6B64] tabular-nums">
+                        {row.percent}%
+                      </span>
+                    </div>
                     <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: row.barColor }}
-                    />
-                    <span className="font-semibold text-[#0F3D2E]">{row.label}</span>
-                    <span className="text-xs text-[#5C6B64] tabular-nums">
-                      {row.percent}%
+                      className={`font-bold tabular-nums whitespace-nowrap ${
+                        row.remaining < 0 ? 'text-[#B42318]' : 'text-[#0F3D2E]'
+                      }`}
+                    >
+                      باقي: {formatMoney(row.remaining)}
                     </span>
                   </div>
-                  <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
-                    {formatMoney(row.value)}
-                  </span>
+
+                  <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+                    <div className="text-[#5C6B64]">
+                      الأصلي:{' '}
+                      <strong className="text-[#0F3D2E]">{formatMoney(row.original)}</strong>
+                    </div>
+                    <div className="text-center text-[#5C6B64]">
+                      تصرف:{' '}
+                      <strong className={row.spent > 0 ? 'text-[#B42318]' : 'text-[#0F3D2E]'}>
+                        {formatMoney(row.spent)}
+                      </strong>
+                    </div>
+                    <div className="text-left text-[#5C6B64]">
+                      باقي:{' '}
+                      <strong className={row.remaining < 0 ? 'text-[#B42318]' : 'text-[#156E4B]'}>
+                        {formatMoney(row.remaining)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="h-2 w-full rounded-full bg-[#EFE2C6]/65 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${row.remaining < 0 ? 100 : barWidth}%`,
+                        backgroundColor: row.remaining < 0 ? '#B42318' : row.barColor,
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 w-full rounded-full bg-[#EFE2C6]/65 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-300"
-                    style={{
-                      width: `${effectiveSplitAmount > 0 ? Math.min(100, row.percent) : 0}%`,
-                      backgroundColor: row.barColor,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C6B64] pt-1 tabular-nums">
             <span>
+              المصروف الكلي: <strong className="text-[#B42318]">{formatMoney(totalSpentAll)}</strong>
               {splitMode === 'partial' && hasValidPartial && !isPartialOverTotal
-                ? `المقسّم: ${formatMoney(effectiveSplitAmount)} · الباقي بلا تقسيم: ${formatMoney(Math.max(0, unallocatedAmount))}`
-                : 'المعاينة كتتبدل فـ البلاصة ملي كتبدل المبلغ'}
+                ? ` · الباقي بلا تقسيم: ${formatMoney(Math.max(0, unallocatedAmount))}`
+                : ''}
             </span>
             <strong className="text-[#0F3D2E]">
-              المجموع: {formatMoney(effectiveSplitAmount)} (100%)
+              المرجعي: {formatMoney(effectiveSplitAmount)} (100%)
             </strong>
           </div>
         </div>

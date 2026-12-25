@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import {
   CATEGORIES,
+  ExpenseEntry,
   INCOME_SOURCES,
   INCOME_SOURCE_LABELS,
   IncomeEntry,
@@ -11,6 +12,7 @@ import {
   WalletAccount,
 } from '../types';
 import {
+  calculateCategoryBreakdown,
   formatDateDisplay,
   formatMoney,
   formatMonthLabel,
@@ -19,6 +21,7 @@ import {
   getTodayISO,
   isInCurrentWeek,
   round2,
+  sumExpenses,
   sumIncome,
 } from '../utils/finance';
 import {
@@ -30,6 +33,7 @@ import {
 
 interface IncomePageProps {
   incomes: IncomeEntry[];
+  expenses: ExpenseEntry[];
   wallets: WalletAccount[];
   splitRatios: SplitRatios;
   onAddIncome: (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => void;
@@ -41,6 +45,7 @@ interface IncomePageProps {
 
 export const IncomePage: React.FC<IncomePageProps> = ({
   incomes,
+  expenses,
   wallets,
   splitRatios,
   onAddIncome,
@@ -345,6 +350,21 @@ export const IncomePage: React.FC<IncomePageProps> = ({
               ? `تقسيم المبلغ المختار (${formatMoney(customVal)}) على النسب ديالك`
               : 'كتب المبلغ باش تشوف فين غادي تمشي كل درهم';
 
+          const relevantExpenses =
+            previewMode === 'month'
+              ? expenses.filter((e) => getMonthKey(e.date) === currentMonth)
+              : previewMode === 'week'
+              ? expenses.filter((e) => isInCurrentWeek(e.date, today))
+              : expenses;
+
+          const previewBreakdown = calculateCategoryBreakdown(
+            previewBaseAmount,
+            relevantExpenses,
+            splitRatios,
+          );
+          const totalPreviewSpent = sumExpenses(relevantExpenses);
+          const totalPreviewRemaining = round2(previewBaseAmount - totalPreviewSpent);
+
           return (
             <div className="lg:col-span-2 gold-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
               <div>
@@ -379,7 +399,7 @@ export const IncomePage: React.FC<IncomePageProps> = ({
                       inputMode="decimal"
                       value={customPreviewAmount}
                       onChange={(e) => setCustomPreviewAmount(e.target.value)}
-                      placeholder="مثلاً: 4000"
+                      placeholder="مثلاً: 2975"
                       aria-label="المبلغ المحدد للتقسيم"
                       className="w-full min-h-[42px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] font-bold text-sm tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
                     />
@@ -393,22 +413,62 @@ export const IncomePage: React.FC<IncomePageProps> = ({
                   </span>
                 </div>
 
+                <div className="grid grid-cols-2 gap-2 mb-3">
+                  <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/55 px-3 py-2">
+                    <span className="block text-[10px] font-semibold text-[#5C6B64]">
+                      المبلغ المرجعي
+                    </span>
+                    <span className="font-display text-sm sm:text-base font-bold text-[#0F3D2E] tabular-nums">
+                      {formatMoney(previewBaseAmount)}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-[#0F3D2E] border border-[#C9A86A] px-3 py-2">
+                    <span className="block text-[10px] font-semibold text-[#E8D8B5]">
+                      المتبقي بعد النفقات
+                    </span>
+                    <span
+                      className={`font-display text-sm sm:text-base font-bold tabular-nums ${
+                        totalPreviewRemaining < 0 ? 'text-[#F87171]' : 'text-[#C9A86A]'
+                      }`}
+                    >
+                      {formatMoney(totalPreviewRemaining)}
+                    </span>
+                  </div>
+                </div>
+
                 <div className="divide-y gold-divider">
                   {CATEGORIES.map((cat) => {
-                    const pct = splitRatios[cat.id];
-                    const value = round2(previewBaseAmount * (pct / 100));
+                    const info = previewBreakdown.find((b) => b.id === cat.id)!;
                     return (
-                      <div
-                        key={cat.id}
-                        className="py-2.5 flex items-center justify-between gap-2 text-sm"
-                      >
-                        <div>
-                          <span className="font-semibold text-[#0F3D2E]">{cat.label}</span>
-                          <span className="text-xs text-[#5C6B64] mr-1.5 tabular-nums">{pct}%</span>
+                      <div key={cat.id} className="py-2.5 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                          <div>
+                            <span className="font-semibold text-[#0F3D2E]">{cat.label}</span>
+                            <span className="text-xs text-[#5C6B64] mr-1.5 tabular-nums">
+                              {info.plannedPercent}%
+                            </span>
+                          </div>
+                          <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
+                            {formatMoney(info.plannedAmount)}
+                          </span>
                         </div>
-                        <span className="font-bold text-[#0F3D2E] tabular-nums whitespace-nowrap">
-                          {formatMoney(value)}
-                        </span>
+                        <div className="grid grid-cols-3 gap-1 text-[11px] tabular-nums">
+                          <span className="text-[#5C6B64]">
+                            الأصلي: <strong className="text-[#0F3D2E]">{formatMoney(info.plannedAmount)}</strong>
+                          </span>
+                          <span className="text-center text-[#5C6B64]">
+                            تصرف:{' '}
+                            <strong className={info.spentAmount > 0 ? 'text-[#B42318]' : 'text-[#0F3D2E]'}>
+                              {formatMoney(info.spentAmount)}
+                            </strong>
+                          </span>
+                          <span className="text-left text-[#5C6B64]">
+                            باقي:{' '}
+                            <strong className={info.remainingAmount < 0 ? 'text-[#B42318]' : 'text-[#156E4B]'}>
+                              {formatMoney(info.remainingAmount)}
+                            </strong>
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
@@ -418,12 +478,12 @@ export const IncomePage: React.FC<IncomePageProps> = ({
                   <div
                     className={`mt-3 px-3 py-2 rounded-xl border text-[11px] font-semibold tabular-nums ${
                       exceedsTotal
-                        ? 'bg-[#B42318]/10 border-[#B42318]/30 text-[#B42318]'
+                        ? 'bg-[#EFE2C6]/65 border-[#C9A86A]/70 text-[#9E7B3B]'
                         : 'bg-[#F9F4EB] border-[#C9A86A]/45 text-[#0F3D2E]'
                     }`}
                   >
                     {exceedsTotal
-                      ? `المبلغ المختار: ${formatMoney(customVal)} / كبر من مجموع المداخيل بـ ${formatMoney(round2(customVal - allTotal))}`
+                      ? `المبلغ المختار: ${formatMoney(customVal)} / كبر من مجموع المداخيل بـ ${formatMoney(round2(customVal - allTotal))} (التقسيم خدام عادي عليه)`
                       : `المبلغ المختار: ${formatMoney(customVal)} / الباقي بلا تقسيم: ${formatMoney(remainder)}`}
                   </div>
                 )}

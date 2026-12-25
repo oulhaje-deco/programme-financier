@@ -294,6 +294,17 @@ export default function App() {
     }
   };
 
+  const handleUpdateExpense = (
+    id: string,
+    updated: Omit<ExpenseEntry, 'id' | 'createdAt'>,
+  ) => {
+    setData((prev) => ({
+      ...prev,
+      expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...updated } : e)),
+    }));
+    notify('تم تعديل المصروف وتحديث الرصيد والأقسام أوتوماتيك');
+  };
+
   const handleDeleteExpense = (id: string) => {
     setData((prev) => ({
       ...prev,
@@ -549,6 +560,7 @@ export default function App() {
       {activePage === 'income' && (
         <IncomePage
           incomes={data.incomes}
+          expenses={data.expenses}
           wallets={data.wallets}
           splitRatios={data.splitRatios}
           onAddIncome={handleAddIncome}
@@ -597,6 +609,7 @@ export default function App() {
           wallets={data.wallets}
           splitRatios={data.splitRatios}
           onAddExpense={handleAddExpense}
+          onUpdateExpense={handleUpdateExpense}
           onDeleteExpense={handleDeleteExpense}
         />
       )}

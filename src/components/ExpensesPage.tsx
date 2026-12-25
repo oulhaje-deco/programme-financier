@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Save, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Pencil, Save, Trash2, X } from 'lucide-react';
 import {
   CATEGORIES,
   CATEGORY_MAP,
@@ -28,6 +28,7 @@ interface ExpensesPageProps {
   wallets: WalletAccount[];
   splitRatios: SplitRatios;
   onAddExpense: (entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => void;
+  onUpdateExpense: (id: string, entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => void;
   onDeleteExpense: (id: string) => void;
 }
 
@@ -37,6 +38,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   wallets,
   splitRatios,
   onAddExpense,
+  onUpdateExpense,
   onDeleteExpense,
 }) => {
   const today = getTodayISO();
@@ -50,7 +52,9 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
   const [note, setNote] = useState('');
   const [filterCat, setFilterCat] = useState<'all' | CategoryId>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const walletMap = useMemo(
     () =>
@@ -71,8 +75,13 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
     [incomes, monthKeyOfDate],
   );
   const monthExpensesForDate = useMemo(
-    () => expenses.filter((e) => getMonthKey(e.date) === monthKeyOfDate),
-    [expenses, monthKeyOfDate],
+    () =>
+      expenses.filter(
+        (e) =>
+          getMonthKey(e.date) === monthKeyOfDate &&
+          (editingExpenseId ? e.id !== editingExpenseId : true),
+      ),
+    [expenses, monthKeyOfDate, editingExpenseId],
   );
   const breakdown = useMemo(
     () => calculateCategoryBreakdown(monthIncome, monthExpensesForDate, splitRatios),
@@ -103,6 +112,32 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
     return sorted.filter((e) => e.category === filterCat);
   }, [expenses, filterCat]);
 
+  const handleStartEdit = (item: ExpenseEntry) => {
+    setEditingExpenseId(item.id);
+    setDate(item.date);
+    setTitle(item.title);
+    setAmount(String(item.amount));
+    setCategory(item.category);
+    setWalletId(
+      item.walletId && walletMap[item.walletId]
+        ? item.walletId
+        : (wallets[0]?.id ?? 'cash'),
+    );
+    setNote(item.note ?? '');
+    setConfirmDeleteId(null);
+    setError(null);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingExpenseId(null);
+    setDate(today);
+    setTitle('');
+    setAmount('');
+    setNote('');
+    setError(null);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const val = Number(amount);
@@ -115,17 +150,23 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
       return;
     }
     setError(null);
-    onAddExpense({
+    const payload = {
       date: date || today,
       title: title.trim(),
       amount: round2(val),
       category,
       walletId: selectedWalletId,
       note: note.trim(),
-    });
-    setTitle('');
-    setAmount('');
-    setNote('');
+    };
+    if (editingExpenseId) {
+      onUpdateExpense(editingExpenseId, payload);
+      handleCancelEdit();
+    } else {
+      onAddExpense(payload);
+      setTitle('');
+      setAmount('');
+      setNote('');
+    }
   };
 
   return (
@@ -155,12 +196,25 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
       {/* Form + Selected Category Balance */}
       <section className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-stretch">
         <form
+          ref={formRef}
           onSubmit={handleSubmit}
-          className="lg:col-span-3 gold-card rounded-2xl p-5 sm:p-6 space-y-5"
+          className="lg:col-span-3 gold-card rounded-2xl p-5 sm:p-6 space-y-5 scroll-mt-16"
         >
-          <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-            زيد مصروف جديد
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+              {editingExpenseId ? 'تعديل المصروف' : 'زيد مصروف جديد'}
+            </h2>
+            {editingExpenseId && (
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="min-h-[34px] px-3 rounded-xl border border-[#C9A86A]/65 text-xs font-semibold text-[#5C6B64] hover:text-[#0F3D2E] hover:bg-[#EFE2C6]/60 inline-flex items-center gap-1 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>إلغاء التعديل</span>
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block sm:col-span-2">
@@ -284,13 +338,24 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
             </p>
           )}
 
-          <button
-            type="submit"
-            className="w-full min-h-[48px] rounded-xl gold-button flex items-center justify-center gap-2 text-base"
-          >
-            <Save className="w-5 h-5" />
-            <span>حفظ</span>
-          </button>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="submit"
+              className="flex-1 min-h-[48px] rounded-xl gold-button flex items-center justify-center gap-2 text-base"
+            >
+              <Save className="w-5 h-5" />
+              <span>{editingExpenseId ? 'حفظ التعديل' : 'حفظ'}</span>
+            </button>
+            {editingExpenseId && (
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="min-h-[48px] px-5 rounded-xl border border-[#C9A86A]/65 text-[#0F3D2E] text-sm font-semibold hover:bg-[#EFE2C6]/60 transition-colors"
+              >
+                إلغاء
+              </button>
+            )}
+          </div>
         </form>
 
         {/* Live Category Impact */}
@@ -406,12 +471,19 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                     <th className="py-3 px-4 font-semibold">شنو شريت؟</th>
                     <th className="py-3 px-4 font-semibold whitespace-nowrap">القسم</th>
                     <th className="py-3 px-4 font-semibold whitespace-nowrap">المبلغ</th>
-                    <th className="py-3 px-4 font-semibold text-left whitespace-nowrap">حذف</th>
+                    <th className="py-3 px-4 font-semibold text-left whitespace-nowrap">إجراءات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y gold-divider">
                   {filteredExpenses.map((item) => (
-                    <tr key={item.id} className="hover:bg-[#F9F4EB]/70 transition-colors">
+                    <tr
+                      key={item.id}
+                      className={`transition-colors ${
+                        editingExpenseId === item.id
+                          ? 'bg-[#EFE2C6]/55'
+                          : 'hover:bg-[#F9F4EB]/70'
+                      }`}
+                    >
                       <td className="py-3 px-4 text-[#5C6B64] tabular-nums whitespace-nowrap">
                         {formatDateDisplay(item.date)}
                       </td>
@@ -441,6 +513,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                               type="button"
                               onClick={() => {
                                 onDeleteExpense(item.id);
+                                if (editingExpenseId === item.id) handleCancelEdit();
                                 setConfirmDeleteId(null);
                               }}
                               className="font-bold text-[#B42318] hover:underline"
@@ -456,14 +529,25 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                             </button>
                           </span>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(item.id)}
-                            aria-label="حذف المصروف"
-                            className="p-2 text-[#5C6B64] hover:text-[#B42318] transition-colors rounded-lg"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <span className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEdit(item)}
+                              aria-label="تعديل المصروف"
+                              className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-lg border border-[#C9A86A]/55 text-xs font-semibold text-[#0F3D2E] hover:bg-[#EFE2C6]/65 transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>تعديل</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(item.id)}
+                              aria-label="حذف المصروف"
+                              className="p-2 text-[#5C6B64] hover:text-[#B42318] transition-colors rounded-lg"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </span>
                         )}
                       </td>
                     </tr>
