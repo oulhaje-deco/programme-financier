@@ -24,12 +24,10 @@ import {
   buildWhatsAppHref,
 } from '../utils/finance';
 import {
-  WhatsAppAlertId,
-  WhatsAppServerStatus,
-  fetchWhatsAppStatus,
-  sendWhatsAppAlertNow,
-  syncWhatsAppSchedule,
-} from '../utils/whatsappApi';
+  buildWaEventMessage,
+  buildWaMeUrl,
+  normalizeWaPhone,
+} from '../utils/waLinks';
 import { exportBackupJson, parseBackupJson } from '../utils/storage';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -54,8 +52,6 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [swActive, setSwActive] = useState<boolean>(false);
-  const [serverStatus, setServerStatus] = useState<WhatsAppServerStatus | null>(null);
-  const [sendingId, setSendingId] = useState<string | null>(null);
   const [testFeedback, setTestFeedback] = useState<{
     ok: boolean;
     message: string;
@@ -64,25 +60,16 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setPhoneInput(data.whatsapp.phoneNumber);
+  }, [data.whatsapp.phoneNumber]);
+
+  useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker
       .getRegistrations()
       .then((regs) => setSwActive(regs.length > 0))
       .catch(() => setSwActive(false));
   }, []);
-
-  useEffect(() => {
-    if (!isOnline) return;
-    let active = true;
-    void fetchWhatsAppStatus().then((status) => {
-      if (active && status) {
-        setServerStatus(status);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [isOnline]);
 
   const handleRefreshOfflineCache = async () => {
     if (!('serviceWorker' in navigator)) {
@@ -126,38 +113,31 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
       .join('\n\n────────\n\n');
   }, [selectedPreviews]);
 
-  const handleSavePhone = async (e: React.FormEvent) => {
+  const normalizedSavedPhone = normalizeWaPhone(data.whatsapp.phoneNumber);
+  const normalizedDraftPhone = normalizeWaPhone(phoneInput || data.whatsapp.phoneNumber);
+  const hasValidTestPhone = normalizedDraftPhone.length >= 9;
+  const testWaHref = hasValidTestPhone
+    ? buildWaMeUrl(normalizedDraftPhone, buildWaEventMessage('test'))
+    : '';
+
+  const handleSavePhone = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = phoneInput.trim();
+    const normalized = trimmed ? normalizeWaPhone(trimmed) : '';
     const nextSettings: WhatsAppAlertSettings = {
       ...data.whatsapp,
-      phoneNumber: trimmed,
+      phoneNumber: normalized,
     };
     onUpdateWhatsApp(nextSettings);
+    setPhoneInput(normalized);
 
-    if (!trimmed) {
+    if (!normalized) {
+      setTestFeedback(null);
       onNotify('تم مسح رقم WhatsApp');
       return;
     }
 
-    if (isOnline) {
-      const synced = await syncWhatsAppSchedule({
-        phoneNumber: trimmed,
-        settings: nextSettings,
-        previews,
-      });
-      if (synced) {
-        setServerStatus(synced);
-        onNotify(
-          synced.configured
-            ? `تم حفظ الرقم وجدولة ${synced.enabledCount} تنبيهات للإرسال الأوتوماتيكي`
-            : `تم حفظ الرقم والاختيارات (${synced.enabledCount} تنبيهات مفعّلة)`,
-        );
-        return;
-      }
-    }
-
-    onNotify('تم حفظ رقم WhatsApp ديالك بنجاح');
+    onNotify(`تم حفظ رقم WhatsApp بنجاح (${normalized})`);
   };
 
   const handleToggle = (key: keyof WhatsAppAlertSettings) => {
@@ -168,46 +148,10 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
     onUpdateWhatsApp(nextSettings);
   };
 
-  const handleDirectSend = async (
-    id: WhatsAppAlertId | 'test' | 'digest',
-    message: string,
-  ) => {
-    const targetPhone = phoneInput.trim() || data.whatsapp.phoneNumber.trim();
-    if (!targetPhone) {
-      const msg = 'عافاك دخل وحفظ رقم WhatsApp ديالك أولاً';
-      if (id === 'test') setTestFeedback({ok: false, message: msg});
-      onNotify(msg);
-      return;
-    }
-    if (!message.trim()) {
-      onNotify('اختار على الأقل تنبيه واحد مفعّل');
-      return;
-    }
-    setSendingId(id);
-    if (id === 'test') setTestFeedback(null);
-    const result = await sendWhatsAppAlertNow({
-      phoneNumber: targetPhone,
-      message,
-      alertId: id === 'digest' ? 'daily' : id,
-    });
-    setSendingId(null);
-
-    if (result.ok) {
-      const okMsg = 'تم إرسال الرسالة لرقم WhatsApp ديالك بنجاح ✅';
-      if (id === 'test') setTestFeedback({ok: true, message: okMsg});
-      onNotify(okMsg);
-    } else {
-      const errMsg = result.error || 'تعذر الإرسال التلقائي دابا';
-      if (id === 'test') setTestFeedback({ok: false, message: errMsg});
-      onNotify(errMsg);
-    }
-  };
-
-  const handleTestWhatsApp = () => {
-    void handleDirectSend(
-      'test',
-      'تجربة من تطبيق برنامجي المالي: التنبيهات الأوتوماتيكية خدامة ومربوطة بنجاح ✅',
-    );
+  const handleTestMissingPhone = () => {
+    const msg = 'عافاك دخل وحفظ رقم WhatsApp ديالك أولاً بصيغة 212XXXXXXXX (بلا +)';
+    setTestFeedback({ ok: false, message: msg });
+    onNotify(msg);
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -273,7 +217,7 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
             dir="ltr"
             value={phoneInput}
             onChange={(e) => setPhoneInput(e.target.value)}
-            placeholder="06 12 34 56 78  أو  +212612345678"
+            placeholder="2126XXXXXXXX"
             className="flex-1 min-h-[46px] px-4 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] font-semibold text-sm text-right tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
           />
           <button
@@ -285,59 +229,57 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
           </button>
         </form>
 
-        {/* Live Automated Delivery Status */}
+        {/* Simple wa.me Link Status */}
         <div
           className={`rounded-xl p-4 border space-y-3 text-xs leading-relaxed ${
-            serverStatus?.configured
+            normalizedSavedPhone.length >= 9
               ? 'bg-[#EAF4EF] border-[#7AB59C] text-[#0F3D2E]'
               : 'bg-[#EFE2C6]/45 border-[#C9A86A]/55 text-[#3B3325]'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-bold text-sm">
-              {serverStatus?.configured ? (
+              {normalizedSavedPhone.length >= 9 ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-[#156E4B] shrink-0" />
                   <span>
-                    الإرسال الأوتوماتيكي مفعّل ({serverStatus.provider === 'meta' ? 'Meta Cloud API' : 'Twilio'})
+                    جاهز للإرسال عبر رابط wa.me ({selectedPreviews.length} من 7 تنبيهات مفعّلة)
                   </span>
                 </>
               ) : (
                 <>
                   <MessageCircle className="w-4 h-4 text-[#9E7B3B] shrink-0" />
                   <span>
-                    الاختيارات مجدولة ({selectedPreviews.length} من 7 تنبيهات مفعّلة مع 21:00)
+                    الاختيارات محفوظة ({selectedPreviews.length} من 7 تنبيهات مفعّلة)
                   </span>
                 </>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={sendingId !== null}
-                onClick={handleTestWhatsApp}
-                className="min-h-[36px] px-3.5 rounded-lg border border-[#0F3D2E] bg-[#FFFDF9] text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors disabled:opacity-60 whitespace-nowrap"
-              >
-                <Send className="w-3.5 h-3.5 text-[#9E7B3B]" />
-                <span>
-                  {sendingId === 'test' ? 'جاري الاختبار...' : 'اختبار WhatsApp'}
-                </span>
-              </button>
-
-              {selectedPreviews.length > 0 && serverStatus?.configured && (
+              {hasValidTestPhone ? (
+                <a
+                  href={testWaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    const okMsg = 'تم فتح WhatsApp للتجربة بالرسالة جاهزة ✅';
+                    setTestFeedback({ ok: true, message: okMsg });
+                    onNotify(okMsg);
+                  }}
+                  className="min-h-[36px] px-3.5 rounded-lg border border-[#0F3D2E] bg-[#FFFDF9] text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
+                >
+                  <Send className="w-3.5 h-3.5 text-[#9E7B3B]" />
+                  <span>اختبار WhatsApp</span>
+                </a>
+              ) : (
                 <button
                   type="button"
-                  disabled={sendingId !== null}
-                  onClick={() => void handleDirectSend('digest', combinedDigest)}
-                  className="min-h-[36px] px-3.5 rounded-lg bg-[#0F3D2E] text-[#F9F4EB] font-semibold inline-flex items-center gap-1.5 hover:bg-[#17523E] transition-colors disabled:opacity-60 whitespace-nowrap"
+                  onClick={handleTestMissingPhone}
+                  className="min-h-[36px] px-3.5 rounded-lg border border-[#0F3D2E] bg-[#FFFDF9] text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
                 >
-                  <Send className="w-3.5 h-3.5 text-[#C9A86A]" />
-                  <span>
-                    {sendingId === 'digest'
-                      ? 'جاري الإرسال...'
-                      : 'إرسال المختارة دابا'}
-                  </span>
+                  <Send className="w-3.5 h-3.5 text-[#9E7B3B]" />
+                  <span>اختبار WhatsApp</span>
                 </button>
               )}
 
@@ -369,13 +311,11 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
           )}
 
           <p>
-            {serverStatus?.configured
-              ? `التنبيهات اللي مفعّلها دابا (${selectedPreviews.length}) كتتوصل أوتوماتيك لرقمك مع الساعة 21:00 بتوقيت جهازك. وتقدر تجرب الإرسال الفوري دابا.${
-                  serverStatus.templateConfigured
-                    ? ' (Template معتمد مفعّل للرسائل خارج نافذة 24 ساعة).'
-                    : ''
-                }`
-              : 'أي رقم واتساب كيتسجّل هنا كيتجدول أوتوماتيك فـ السيرفر. باش تبدا الرسائل توصل أوتوماتيك فـ الخلفية، زيد مفاتيح Meta (WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID) أو Twilio فـ إعدادات Secrets ديال المنصة ثم عاود شغّل السيرفر، وجرّب بزر «اختبار WhatsApp».'}
+            التطبيق خدام بالطريقة الساهلة ديال رابط{' '}
+            <span className="font-semibold" dir="ltr">
+              https://wa.me/{normalizedDraftPhone || '212XXXXXXXX'}
+            </span>{' '}
+            بلا تعقيد. دخل رقمك بصيغة <span className="font-semibold" dir="ltr">212XXXXXXXX</span> (بلا +) وجرّب بزر «اختبار WhatsApp».
           </p>
         </div>
       </section>
@@ -428,19 +368,6 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                 </pre>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {serverStatus?.configured && (
-                    <button
-                      type="button"
-                      disabled={sendingId !== null}
-                      onClick={() => void handleDirectSend(item.id, item.message)}
-                      className="min-h-[40px] px-4 rounded-xl bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] inline-flex items-center gap-1.5 text-xs font-semibold hover:bg-[#17523E] transition-colors disabled:opacity-60 whitespace-nowrap"
-                    >
-                      <Send className="w-3.5 h-3.5 text-[#C9A86A]" />
-                      <span>
-                        {sendingId === item.id ? 'جاري الإرسال...' : 'إرسال أوتوماتيك'}
-                      </span>
-                    </button>
-                  )}
                   <a
                     href={waHref}
                     target="_blank"

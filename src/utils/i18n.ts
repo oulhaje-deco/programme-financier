@@ -59,6 +59,8 @@ export interface TranslationDict {
     savingsSub: string;
     alerts: string;
     alertsSub: string;
+    alertSettings: string;
+    alertSettingsSub: string;
     settings: string;
     settingsSub: string;
   };
@@ -189,6 +191,8 @@ const AR_MA: TranslationDict = {
     savingsSub: 'التحديات والجدول',
     alerts: 'تنبيهات WhatsApp',
     alertsSub: 'الرسائل والإعدادات',
+    alertSettings: 'إعدادات التنبيهات',
+    alertSettingsSub: 'روابط WhatsApp التلقائية',
     settings: 'الإعدادات',
     settingsSub: 'اللغة، الأمان والمظهر',
   },
@@ -319,6 +323,8 @@ const AR: TranslationDict = {
     savingsSub: 'التحديات والجدول',
     alerts: 'تنبيهات WhatsApp',
     alertsSub: 'الرسائل والإعدادات',
+    alertSettings: 'إعدادات التنبيهات',
+    alertSettingsSub: 'روابط WhatsApp التلقائية',
     settings: 'الإعدادات',
     settingsSub: 'اللغة، الأمان والمظهر',
   },
@@ -449,6 +455,8 @@ const FR: TranslationDict = {
     savingsSub: 'Défis & grille',
     alerts: 'Alertes WhatsApp',
     alertsSub: 'Messages & réglages',
+    alertSettings: 'Réglages des alertes',
+    alertSettingsSub: 'Liens wa.me automatiques',
     settings: 'Paramètres',
     settingsSub: 'Langue, sécurité & thème',
   },
@@ -579,6 +587,8 @@ const EN: TranslationDict = {
     savingsSub: 'Challenges & grid',
     alerts: 'WhatsApp Alerts',
     alertsSub: 'Messages & options',
+    alertSettings: 'Alert settings',
+    alertSettingsSub: 'Automatic wa.me links',
     settings: 'Settings',
     settingsSub: 'Language, security & theme',
   },
@@ -709,6 +719,8 @@ const ES: TranslationDict = {
     savingsSub: 'Retos y tabla',
     alerts: 'Alertas WhatsApp',
     alertsSub: 'Mensajes y opciones',
+    alertSettings: 'Ajustes de alertas',
+    alertSettingsSub: 'Enlaces wa.me automáticos',
     settings: 'Ajustes',
     settingsSub: 'Idioma, seguridad y tema',
   },

@@ -3,28 +3,42 @@ import {
   AppData,
   AppLanguage,
   AppSettings,
+  CATEGORY_MAP,
   EMPTY_APP_DATA,
   ExpenseEntry,
+  INCOME_SOURCE_LABELS,
   IncomeEntry,
   PageId,
   SavingsChallenge,
   SplitRatios,
+  WaEventId,
   WalletAccount,
   WalletTransfer,
   WhatsAppAlertSettings,
 } from './types';
 import {
   addDaysToISO,
-  buildAllWhatsAppPreviews,
+  calculateWalletBalances,
+  formatDateDisplay,
   formatMoney,
   generateChallengeSquares,
   getCurrentMonthKey,
   getTodayISO,
+  isInCurrentWeek,
+  round2,
   setDisplayPrefs,
+  sumExpenses,
+  sumIncome,
 } from './utils/finance';
 import { TRANSLATIONS, getLanguageDir } from './utils/i18n';
 import { getSystemPrefersDark, resolveIsDarkTheme } from './utils/theme';
-import { syncWhatsAppSchedule } from './utils/whatsappApi';
+import {
+  WaEventMessageContext,
+  buildWaEventMessage,
+  buildWaMeUrl,
+  normalizeWaPhone,
+  openWaMeLink,
+} from './utils/waLinks';
 import {
   createSampleFreelanceData,
   loadAppData,
@@ -41,6 +55,7 @@ import { RealityPage } from './components/RealityPage';
 import { SavingsPage } from './components/SavingsPage';
 import { ChallengeGridPage } from './components/ChallengeGridPage';
 import { WhatsAppAlertsPage } from './components/WhatsAppAlertsPage';
+import { AlertSettingsPage } from './components/AlertSettingsPage';
 import { SettingsPage } from './components/SettingsPage';
 import { PinLockScreen } from './components/PinLockScreen';
 
@@ -54,6 +69,11 @@ export default function App() {
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
   const [openRatioEditorOnSplit, setOpenRatioEditorOnSplit] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [pendingWaLink, setPendingWaLink] = useState<{
+    title: string;
+    message: string;
+    url: string;
+  } | null>(null);
   const [isLocked, setIsLocked] = useState<boolean>(() => {
     const initial = loadAppData();
     return Boolean(initial.settings.security.pinEnabled);
@@ -215,27 +235,100 @@ export default function App() {
       window.removeEventListener('pwa-offline-ready', handleOfflineReady);
   }, [notify]);
 
-  // Silently sync selected WhatsApp alerts to backend scheduler when online
+  const triggerWaEvent = useCallback(
+    (
+      eventId: WaEventId,
+      ctx: WaEventMessageContext,
+      label: string,
+      options?: {autoOpen?: boolean; phoneOverride?: string; waEventsOverride?: AppSettings['waEvents']},
+    ) => {
+      const waCfg = options?.waEventsOverride ?? data.settings.waEvents;
+      if (!waCfg[eventId]) return;
+      const rawPhone = options?.phoneOverride ?? data.whatsapp.phoneNumber;
+      const cleanPhone = normalizeWaPhone(rawPhone);
+      if (cleanPhone.length < 9) return;
+      const message = buildWaEventMessage(eventId, ctx);
+      const url = buildWaMeUrl(cleanPhone, message);
+      if (options?.autoOpen !== false) {
+        openWaMeLink(url);
+      }
+      setPendingWaLink({ title: label, message, url });
+    },
+    [data.settings.waEvents, data.whatsapp.phoneNumber],
+  );
+
+  // Payment due reminder check (fires once per day if enabled, valid phone exists & due in 0..3 days)
   useEffect(() => {
-    if (!data.whatsapp.phoneNumber.trim()) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-
-    const timer = window.setTimeout(() => {
-      const previews = buildAllWhatsAppPreviews(
-        data.incomes,
-        data.expenses,
-        data.challenges,
-        data.splitRatios,
+    const waCfg = data.settings.waEvents;
+    if (!waCfg.paymentDue || !waCfg.paymentDueDate) return;
+    if (normalizeWaPhone(data.whatsapp.phoneNumber).length < 9) return;
+    const today = getTodayISO();
+    const key = `${today}:${waCfg.paymentDueDate}`;
+    if (waCfg.lastPaymentAlertKey === key) return;
+    const diffDays = Math.round(
+      (new Date(`${waCfg.paymentDueDate}T00:00:00`).getTime() -
+        new Date(`${today}T00:00:00`).getTime()) /
+        (24 * 60 * 60 * 1000),
+    );
+    if (diffDays >= 0 && diffDays <= 3) {
+      triggerWaEvent(
+        'paymentDue',
+        {
+          paymentTitle: waCfg.paymentDueTitle || 'دفعة قادمة',
+          paymentAmount:
+            waCfg.paymentDueAmount > 0 ? formatMoney(waCfg.paymentDueAmount) : '',
+          paymentDate: formatDateDisplay(waCfg.paymentDueDate),
+        },
+        'تذكير موعد دفع قريب',
+        { autoOpen: false },
       );
-      void syncWhatsAppSchedule({
-        phoneNumber: data.whatsapp.phoneNumber,
-        settings: data.whatsapp,
-        previews,
-      });
-    }, 1200);
+      setData((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          waEvents: {
+            ...prev.settings.waEvents,
+            lastPaymentAlertKey: key,
+          },
+        },
+      }));
+    }
+  }, [data.settings.waEvents, data.whatsapp.phoneNumber, triggerWaEvent]);
 
-    return () => window.clearTimeout(timer);
-  }, [data.incomes, data.expenses, data.challenges, data.splitRatios, data.whatsapp]);
+  // Daily summary prompt (fires once per day if enabled & valid phone exists)
+  useEffect(() => {
+    const waCfg = data.settings.waEvents;
+    if (!waCfg.dailyWeeklySummary) return;
+    if (normalizeWaPhone(data.whatsapp.phoneNumber).length < 9) return;
+    const today = getTodayISO();
+    if (waCfg.lastSummaryAlertKey === today) return;
+    const todayInc = sumIncome(data.incomes.filter((i) => i.date === today));
+    const todayExp = sumExpenses(data.expenses.filter((e) => e.date === today));
+    const weekInc = sumIncome(data.incomes.filter((i) => isInCurrentWeek(i.date, today)));
+    const weekExp = sumExpenses(data.expenses.filter((e) => isInCurrentWeek(e.date, today)));
+    const isWeeklyDay = new Date().getDay() === 0;
+    triggerWaEvent(
+      'dailyWeeklySummary',
+      {
+        summaryPeriod: isWeeklyDay ? 'weekly' : 'daily',
+        summaryIncome: formatMoney(isWeeklyDay ? weekInc : todayInc),
+        summaryExpenses: formatMoney(isWeeklyDay ? weekExp : todayExp),
+        summaryNet: formatMoney(round2((isWeeklyDay ? weekInc - weekExp : todayInc - todayExp))),
+      },
+      isWeeklyDay ? 'ملخص الأسبوع جاهز لـ WhatsApp' : 'ملخص اليوم جاهز لـ WhatsApp',
+      { autoOpen: false },
+    );
+    setData((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        waEvents: {
+          ...prev.settings.waEvents,
+          lastSummaryAlertKey: today,
+        },
+      },
+    }));
+  }, [data.settings.waEvents, data.whatsapp.phoneNumber, data.incomes, data.expenses, triggerWaEvent]);
 
   const handleNavigate = (page: PageId) => {
     setActivePage(page);
@@ -253,6 +346,53 @@ export default function App() {
       incomes: [newEntry, ...prev.incomes],
     }));
     setSelectedMonth(entry.date.slice(0, 7));
+
+    // Check financial goal crossing
+    const goal = data.settings.waEvents.financialGoalAmount;
+    const prevTotal = calculateWalletBalances(
+      data.wallets,
+      data.incomes,
+      data.expenses,
+      data.transfers,
+    ).totalBalance;
+    const nextTotal = round2(prevTotal + entry.amount);
+    if (
+      data.settings.waEvents.financialGoal &&
+      goal > 0 &&
+      nextTotal >= goal &&
+      data.settings.waEvents.lastGoalAlertAmount !== goal
+    ) {
+      triggerWaEvent(
+        'financialGoal',
+        {
+          goalAmount: formatMoney(goal),
+          currentTotal: formatMoney(nextTotal),
+        },
+        'مبروك! وصلتي للهدف المالي',
+      );
+      setData((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          waEvents: {
+            ...prev.settings.waEvents,
+            lastGoalAlertAmount: goal,
+          },
+        },
+      }));
+    } else {
+      triggerWaEvent(
+        'newIncome',
+        {
+          incomeAmount: formatMoney(entry.amount),
+          incomeSource: INCOME_SOURCE_LABELS[entry.source],
+          incomeDate: formatDateDisplay(entry.date),
+          incomeNote: entry.note,
+        },
+        'إشعار دخل جديد لـ WhatsApp',
+      );
+    }
+
     if (data.settings.notifications.enabled && data.settings.notifications.onNewIncome) {
       const msg = `${TRANSLATIONS[data.settings.language].settings.newIncomeAlert} ${formatMoney(entry.amount)}`;
       notify(msg);
@@ -280,6 +420,20 @@ export default function App() {
       ...prev,
       expenses: [newEntry, ...prev.expenses],
     }));
+
+    const walletName = data.wallets.find((w) => w.id === entry.walletId)?.name ?? '';
+    triggerWaEvent(
+      'newExpense',
+      {
+        expenseTitle: entry.title,
+        expenseAmount: formatMoney(entry.amount),
+        expenseCategory: CATEGORY_MAP[entry.category].label,
+        expenseWallet: walletName,
+        expenseDate: formatDateDisplay(entry.date),
+      },
+      'إشعار مصروف جديد لـ WhatsApp',
+    );
+
     const { notifications, language } = data.settings;
     if (
       notifications.enabled &&
@@ -451,6 +605,14 @@ export default function App() {
     });
 
     if (target && !wasCompleted && willComplete) {
+      triggerWaEvent(
+        'challengeComplete',
+        {
+          challengeName: target.name,
+          challengeTarget: formatMoney(target.targetAmount),
+        },
+        `مبروك! ساليتي ${target.name}`,
+      );
       notify(`مبروك! ساليتي ${target.name}`);
     }
   };
@@ -670,16 +832,67 @@ export default function App() {
         />
       )}
 
+      {activePage === 'alert-settings' && (
+        <AlertSettingsPage
+          data={data}
+          onUpdateSettings={handleUpdateSettings}
+          onOpenSettings={() => handleNavigate('settings')}
+          onBack={() => handleNavigate('income')}
+          onNotify={notify}
+        />
+      )}
+
       {activePage === 'settings' && (
         <SettingsPage
           data={data}
           onUpdateSettings={handleUpdateSettings}
+          onUpdateWhatsAppNumber={(phoneNumber) =>
+            handleUpdateWhatsApp({
+              ...data.whatsapp,
+              phoneNumber,
+            })
+          }
+          onOpenAlertSettings={() => handleNavigate('alert-settings')}
           onImportData={handleImportData}
           onResetAllData={handleResetAllData}
           onBack={() => handleNavigate('income')}
           onLockNow={() => setIsLocked(true)}
           onNotify={notify}
         />
+      )}
+
+      {/* Ready-to-send WhatsApp link banner (fallback when browser blocks auto tab) */}
+      {pendingWaLink && (
+        <div
+          role="dialog"
+          aria-live="polite"
+          className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[94vw] max-w-md rounded-2xl bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] shadow-xl p-4 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#C9A86A]">{pendingWaLink.title}</p>
+              <p className="text-xs text-[#F9F4EB]/85 mt-1 line-clamp-2 whitespace-pre-line">
+                {pendingWaLink.message}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPendingWaLink(null)}
+              className="text-xs font-semibold text-[#E8D8B5] hover:text-white shrink-0"
+            >
+              إغلاق
+            </button>
+          </div>
+          <a
+            href={pendingWaLink.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setPendingWaLink(null)}
+            className="w-full min-h-[42px] rounded-xl gold-button inline-flex items-center justify-center gap-2 text-sm"
+          >
+            <span>فتح WhatsApp وإرسال</span>
+          </a>
+        </div>
       )}
     </LayoutShell>
   );

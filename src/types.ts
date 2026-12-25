@@ -8,6 +8,7 @@ export type PageId =
   | 'savings'
   | 'challenge'
   | 'alerts'
+  | 'alert-settings'
   | 'settings';
 
 export type IncomeSource = 'daily' | 'service' | 'project' | 'other';
@@ -266,6 +267,30 @@ export interface BackupSettings {
   lastWeeklySnapshotAt: string | null;
 }
 
+export type WaEventId =
+  | 'challengeComplete'
+  | 'newExpense'
+  | 'newIncome'
+  | 'paymentDue'
+  | 'financialGoal'
+  | 'dailyWeeklySummary';
+
+export interface WaEventSettings {
+  challengeComplete: boolean;
+  newExpense: boolean;
+  newIncome: boolean;
+  paymentDue: boolean;
+  financialGoal: boolean;
+  dailyWeeklySummary: boolean;
+  paymentDueTitle: string;
+  paymentDueAmount: number;
+  paymentDueDate: string; // YYYY-MM-DD
+  financialGoalAmount: number;
+  lastPaymentAlertKey?: string;
+  lastGoalAlertAmount?: number;
+  lastSummaryAlertKey?: string;
+}
+
 export interface AppSettings {
   language: AppLanguage;
   currency: CurrencyCode;
@@ -274,6 +299,7 @@ export interface AppSettings {
   notifications: NotificationSettings;
   security: SecuritySettings;
   backup: BackupSettings;
+  waEvents: WaEventSettings;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -303,6 +329,18 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     weeklyAutoBackup: false,
     lastBackupAt: null,
     lastWeeklySnapshotAt: null,
+  },
+  waEvents: {
+    challengeComplete: true,
+    newExpense: false,
+    newIncome: false,
+    paymentDue: false,
+    financialGoal: false,
+    dailyWeeklySummary: false,
+    paymentDueTitle: '',
+    paymentDueAmount: 0,
+    paymentDueDate: '',
+    financialGoalAmount: 0,
   },
 };
 
@@ -346,5 +384,6 @@ export const EMPTY_APP_DATA: AppData = {
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
     security: { ...DEFAULT_APP_SETTINGS.security },
     backup: { ...DEFAULT_APP_SETTINGS.backup },
+    waEvents: { ...DEFAULT_APP_SETTINGS.waEvents },
   },
 };

@@ -191,6 +191,39 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
           ? rawBackup.lastWeeklySnapshotAt
           : null,
     },
+    waEvents: (() => {
+      const rawWa = raw.waEvents ?? ({} as Partial<AppSettings['waEvents']>);
+      const goalNum = Number(rawWa.financialGoalAmount);
+      const dueAmt = Number(rawWa.paymentDueAmount);
+      const lastGoal = Number(rawWa.lastGoalAlertAmount);
+      return {
+        challengeComplete:
+          rawWa.challengeComplete !== undefined
+            ? Boolean(rawWa.challengeComplete)
+            : DEFAULT_APP_SETTINGS.waEvents.challengeComplete,
+        newExpense: Boolean(rawWa.newExpense),
+        newIncome: Boolean(rawWa.newIncome),
+        paymentDue: Boolean(rawWa.paymentDue),
+        financialGoal: Boolean(rawWa.financialGoal),
+        dailyWeeklySummary: Boolean(rawWa.dailyWeeklySummary),
+        paymentDueTitle:
+          typeof rawWa.paymentDueTitle === 'string' ? rawWa.paymentDueTitle : '',
+        paymentDueAmount: Number.isFinite(dueAmt) && dueAmt >= 0 ? dueAmt : 0,
+        paymentDueDate:
+          typeof rawWa.paymentDueDate === 'string' ? rawWa.paymentDueDate : '',
+        financialGoalAmount: Number.isFinite(goalNum) && goalNum >= 0 ? goalNum : 0,
+        lastPaymentAlertKey:
+          typeof rawWa.lastPaymentAlertKey === 'string'
+            ? rawWa.lastPaymentAlertKey
+            : undefined,
+        lastGoalAlertAmount:
+          Number.isFinite(lastGoal) && lastGoal > 0 ? lastGoal : undefined,
+        lastSummaryAlertKey:
+          typeof rawWa.lastSummaryAlertKey === 'string'
+            ? rawWa.lastSummaryAlertKey
+            : undefined,
+      };
+    })(),
   };
 }
 

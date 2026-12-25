@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
+  BellRing,
   Clock,
   Download,
   Eye,
@@ -11,6 +12,7 @@ import {
   Globe,
   Info,
   Lock,
+  MessageCircle,
   Moon,
   ShieldCheck,
   Smartphone,
@@ -19,6 +21,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { AppData, AppSettings, CurrencyCode } from '../types';
+import { normalizeWaPhone } from '../utils/waLinks';
 import {
   APP_VERSION,
   LANGUAGE_OPTIONS,
@@ -37,6 +40,8 @@ import { exportBackupJson, parseBackupJson } from '../utils/storage';
 interface SettingsPageProps {
   data: AppData;
   onUpdateSettings: (updater: (prev: AppSettings) => AppSettings) => void;
+  onUpdateWhatsAppNumber: (phoneNumber: string) => void;
+  onOpenAlertSettings: () => void;
   onImportData: (imported: AppData) => void;
   onResetAllData: () => void;
   onBack: () => void;
@@ -69,6 +74,8 @@ function formatDateTime(iso: string, lang: string): string {
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   data,
   onUpdateSettings,
+  onUpdateWhatsAppNumber,
+  onOpenAlertSettings,
   onImportData,
   onResetAllData,
   onBack,
@@ -76,6 +83,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onNotify,
 }) => {
   const { settings } = data;
+  const [waNumberInput, setWaNumberInput] = useState(data.whatsapp.phoneNumber);
   const t = TRANSLATIONS[settings.language];
   const s = t.settings;
   const isRtl = getLanguageDir(settings.language) === 'rtl';
@@ -96,6 +104,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   useEffect(() => {
     void isBiometricSupported().then(setBiometricAvailable);
   }, []);
+
+  useEffect(() => {
+    setWaNumberInput(data.whatsapp.phoneNumber);
+  }, [data.whatsapp.phoneNumber]);
+
+  useEffect(() => {
+    setThresholdInput(String(settings.notifications.largeExpenseThreshold));
+  }, [settings.notifications.largeExpenseThreshold]);
 
   const handleToggleNotificationsMaster = async () => {
     const nextEnabled = !settings.notifications.enabled;
@@ -316,6 +332,74 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             );
           })}
         </div>
+      </section>
+
+      {/* WhatsApp Number (wa.me format: 2126XXXXXXXX) + Link to Alert Settings */}
+      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b gold-divider">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#0F3D2E] text-[#C9A86A] flex items-center justify-center shrink-0">
+              <MessageCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
+                رقم WhatsApp ديالي
+              </h2>
+              <p className="text-xs text-[#5C6B64] mt-0.5">
+                بدّل رقمك بنفسك بصيغة <span dir="ltr" className="font-semibold">2126XXXXXXXX</span> باش يفتح رابط wa.me مباشرة.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenAlertSettings}
+            className="min-h-[38px] px-3.5 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors self-start sm:self-auto whitespace-nowrap"
+          >
+            <BellRing className="w-4 h-4 text-[#9E7B3B]" />
+            <span>إعدادات التنبيهات</span>
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = waNumberInput.trim();
+            const normalized = trimmed ? normalizeWaPhone(trimmed) : '';
+            onUpdateWhatsAppNumber(normalized);
+            setWaNumberInput(normalized);
+            onNotify(
+              normalized
+                ? `تم حفظ رقم WhatsApp ديالك بنجاح (${normalized})`
+                : 'تم مسح رقم WhatsApp',
+            );
+          }}
+          className="flex flex-col sm:flex-row gap-2.5"
+        >
+          <input
+            type="tel"
+            dir="ltr"
+            value={waNumberInput}
+            onChange={(e) => setWaNumberInput(e.target.value)}
+            placeholder="2126XXXXXXXX"
+            aria-label="رقم WhatsApp ديالي"
+            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-bold text-right tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
+          />
+          <button
+            type="submit"
+            className="min-h-[44px] px-5 rounded-xl gold-button text-sm whitespace-nowrap shrink-0"
+          >
+            {t.save}
+          </button>
+        </form>
+
+        {waNumberInput.trim() && (
+          <p className="text-[11px] text-[#5C6B64] tabular-nums">
+            الرابط المستعمل:{' '}
+            <span className="font-semibold text-[#0F3D2E]" dir="ltr">
+              https://wa.me/{normalizeWaPhone(waNumberInput)}
+            </span>
+          </p>
+        )}
       </section>
 
       {/* 2. Notifications */}
@@ -763,42 +847,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               onClick={() =>
                 onUpdateSettings((prev) => ({ ...prev, theme: 'light' }))
               }
-              className={`min-h-[44px] px-2.5 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] min-w-0 px-2 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 settings.theme === 'light'
                   ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
                   : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
               }`}
             >
               <Sun className="w-4 h-4 shrink-0" />
-              <span>{s.themeLight}</span>
+              <span className="truncate">{s.themeLight}</span>
             </button>
             <button
               type="button"
               onClick={() =>
                 onUpdateSettings((prev) => ({ ...prev, theme: 'dark' }))
               }
-              className={`min-h-[44px] px-2.5 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] min-w-0 px-2 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 settings.theme === 'dark'
                   ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
                   : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
               }`}
             >
               <Moon className="w-4 h-4 shrink-0" />
-              <span>{s.themeDark}</span>
+              <span className="truncate">{s.themeDark}</span>
             </button>
             <button
               type="button"
               onClick={() =>
                 onUpdateSettings((prev) => ({ ...prev, theme: 'auto' }))
               }
-              className={`min-h-[44px] px-2.5 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] min-w-0 px-2 sm:px-4 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 settings.theme === 'auto'
                   ? 'bg-[#0F3D2E] text-[#F9F4EB] border-[#C9A86A]'
                   : 'bg-[#F9F4EB] text-[#0F3D2E] border-[#C9A86A]/45 hover:bg-[#EFE2C6]/65'
               }`}
             >
               <Clock className="w-4 h-4 shrink-0" />
-              <span>{s.themeAuto}</span>
+              <span className="truncate">{s.themeAuto}</span>
             </button>
           </div>
 

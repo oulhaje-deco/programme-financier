@@ -492,16 +492,23 @@ export function getChallengeStats(challenge: SavingsChallenge) {
 }
 
 export function sanitizeWhatsAppPhone(phone: string): string {
-  const digits = phone.replace(/[^\d]/g, '');
-  if (digits.startsWith('00')) return digits.slice(2);
-  if (digits.startsWith('0') && digits.length === 10) return `212${digits.slice(1)}`;
+  const arabicDigits: Record<string, string> = {
+    '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
+    '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+    '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4',
+    '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
+  };
+  const ascii = (phone || '').replace(/[٠-٩۰-۹]/g, (d) => arabicDigits[d] ?? d);
+  let digits = ascii.replace(/[^\d]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0') && digits.length === 10) digits = `212${digits.slice(1)}`;
   return digits;
 }
 
 export function buildWhatsAppHref(phone: string, message: string): string {
   const cleanPhone = sanitizeWhatsAppPhone(phone);
   const encoded = encodeURIComponent(message);
-  if (cleanPhone) {
+  if (cleanPhone.length >= 9) {
     return `https://wa.me/${cleanPhone}?text=${encoded}`;
   }
   return `https://wa.me/?text=${encoded}`;

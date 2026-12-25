@@ -513,7 +513,7 @@ export const IncomePage: React.FC<IncomePageProps> = ({
             سجل الدخل ({filteredIncomes.length})
           </h2>
 
-          <div className="flex items-center gap-1 p-1 bg-[#EFE2C6]/65 rounded-xl overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-[#EFE2C6]/65 rounded-xl overflow-x-auto max-w-full min-w-0">
             <button
               type="button"
               onClick={() => setSourceFilter('all')}

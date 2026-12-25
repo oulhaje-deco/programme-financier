@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BarChart3,
   Bell,
+  BellRing,
   Eye,
   EyeOff,
   Globe,
@@ -68,6 +69,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
     { id: 'reality', label: t.sidebar.reality, subtitle: t.sidebar.realitySub, icon: Scale },
     { id: 'savings', label: t.sidebar.savings, subtitle: t.sidebar.savingsSub, icon: PiggyBank },
     { id: 'alerts', label: t.sidebar.alerts, subtitle: t.sidebar.alertsSub, icon: Bell },
+    { id: 'alert-settings', label: t.sidebar.alertSettings, subtitle: t.sidebar.alertSettingsSub, icon: BellRing },
     { id: 'settings', label: t.sidebar.settings, subtitle: t.sidebar.settingsSub, icon: Settings },
   ];
 
@@ -163,7 +165,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('income')}
-          className="font-display text-sm sm:text-base font-bold tracking-tight whitespace-nowrap truncate text-[#F9F4EB]"
+          className="font-display text-sm sm:text-base font-bold tracking-tight whitespace-nowrap truncate min-w-0 text-[#F9F4EB]"
         >
           {t.appName}
         </button>
@@ -252,7 +254,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             </div>
 
             {/* Global Language Switcher, Hide Amounts Toggle, and Settings Icon */}
-            <div className="flex items-center justify-between sm:justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
               <label className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-[#FFFDF9] border border-[#C9A86A]/65 text-[#0F3D2E] text-xs font-semibold">
                 <Globe className="w-4 h-4 text-[#9E7B3B] shrink-0" />
                 <select
