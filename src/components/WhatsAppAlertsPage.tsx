@@ -56,6 +56,10 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
   const [swActive, setSwActive] = useState<boolean>(false);
   const [serverStatus, setServerStatus] = useState<WhatsAppServerStatus | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [testFeedback, setTestFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const isOnline = useOnlineStatus();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -168,8 +172,11 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
     id: WhatsAppAlertId | 'test' | 'digest',
     message: string,
   ) => {
-    if (!data.whatsapp.phoneNumber.trim()) {
-      onNotify('عافاك دخل وحفظ رقم WhatsApp ديالك أولاً');
+    const targetPhone = phoneInput.trim() || data.whatsapp.phoneNumber.trim();
+    if (!targetPhone) {
+      const msg = 'عافاك دخل وحفظ رقم WhatsApp ديالك أولاً';
+      if (id === 'test') setTestFeedback({ok: false, message: msg});
+      onNotify(msg);
       return;
     }
     if (!message.trim()) {
@@ -177,18 +184,30 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
       return;
     }
     setSendingId(id);
+    if (id === 'test') setTestFeedback(null);
     const result = await sendWhatsAppAlertNow({
-      phoneNumber: data.whatsapp.phoneNumber,
+      phoneNumber: targetPhone,
       message,
       alertId: id === 'digest' ? 'daily' : id,
     });
     setSendingId(null);
 
     if (result.ok) {
-      onNotify('تم إرسال الرسالة لرقم WhatsApp ديالك بنجاح');
+      const okMsg = 'تم إرسال الرسالة لرقم WhatsApp ديالك بنجاح ✅';
+      if (id === 'test') setTestFeedback({ok: true, message: okMsg});
+      onNotify(okMsg);
     } else {
-      onNotify(result.error || 'تعذر الإرسال التلقائي دابا');
+      const errMsg = result.error || 'تعذر الإرسال التلقائي دابا';
+      if (id === 'test') setTestFeedback({ok: false, message: errMsg});
+      onNotify(errMsg);
     }
+  };
+
+  const handleTestWhatsApp = () => {
+    void handleDirectSend(
+      'test',
+      'تجربة من تطبيق برنامجي المالي: التنبيهات الأوتوماتيكية خدامة ومربوطة بنجاح ✅',
+    );
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -293,23 +312,36 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
               )}
             </div>
 
-            {selectedPreviews.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                {serverStatus?.configured && (
-                  <button
-                    type="button"
-                    disabled={sendingId !== null}
-                    onClick={() => void handleDirectSend('digest', combinedDigest)}
-                    className="min-h-[36px] px-3.5 rounded-lg bg-[#0F3D2E] text-[#F9F4EB] font-semibold inline-flex items-center gap-1.5 hover:bg-[#17523E] transition-colors disabled:opacity-60 whitespace-nowrap"
-                  >
-                    <Send className="w-3.5 h-3.5 text-[#C9A86A]" />
-                    <span>
-                      {sendingId === 'digest'
-                        ? 'جاري الإرسال...'
-                        : 'إرسال المختارة دابا'}
-                    </span>
-                  </button>
-                )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={sendingId !== null}
+                onClick={handleTestWhatsApp}
+                className="min-h-[36px] px-3.5 rounded-lg border border-[#0F3D2E] bg-[#FFFDF9] text-[#0F3D2E] font-semibold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors disabled:opacity-60 whitespace-nowrap"
+              >
+                <Send className="w-3.5 h-3.5 text-[#9E7B3B]" />
+                <span>
+                  {sendingId === 'test' ? 'جاري الاختبار...' : 'اختبار WhatsApp'}
+                </span>
+              </button>
+
+              {selectedPreviews.length > 0 && serverStatus?.configured && (
+                <button
+                  type="button"
+                  disabled={sendingId !== null}
+                  onClick={() => void handleDirectSend('digest', combinedDigest)}
+                  className="min-h-[36px] px-3.5 rounded-lg bg-[#0F3D2E] text-[#F9F4EB] font-semibold inline-flex items-center gap-1.5 hover:bg-[#17523E] transition-colors disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Send className="w-3.5 h-3.5 text-[#C9A86A]" />
+                  <span>
+                    {sendingId === 'digest'
+                      ? 'جاري الإرسال...'
+                      : 'إرسال المختارة دابا'}
+                  </span>
+                </button>
+              )}
+
+              {selectedPreviews.length > 0 && (
                 <a
                   href={buildWhatsAppHref(data.whatsapp.phoneNumber, combinedDigest)}
                   target="_blank"
@@ -319,14 +351,31 @@ export const WhatsAppAlertsPage: React.FC<WhatsAppAlertsPageProps> = ({
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>فتح الكل فـ WhatsApp</span>
                 </a>
-              </div>
-            )}
+              )}
+            </div>
           </div>
+
+          {testFeedback && (
+            <div
+              role="status"
+              className={`rounded-lg px-3 py-2.5 border text-xs font-semibold ${
+                testFeedback.ok
+                  ? 'bg-[#D6EFE2] border-[#156E4B]/40 text-[#0F3D2E]'
+                  : 'bg-[#FDF4F2] border-[#B42318]/35 text-[#B42318]'
+              }`}
+            >
+              {testFeedback.message}
+            </div>
+          )}
 
           <p>
             {serverStatus?.configured
-              ? `التنبيهات اللي مفعّلها دابا (${selectedPreviews.length}) كتتوصل أوتوماتيك لرقمك مع الساعة 21:00 بتوقيت جهازك. وتقدر تجرب الإرسال الفوري دابا.`
-              : 'باش توصل الرسائل فـ الخلفية أوتوماتيك لرقمك بلا ما تحل التطبيق، زيد بيانات الربط الرسمية ديال WhatsApp Cloud API أو Twilio فـ إعدادات الأسرار (Secrets) داخل المنصة، من بعد غادي يولي الإرسال الفوري واليومي خدام تلقائياً.'}
+              ? `التنبيهات اللي مفعّلها دابا (${selectedPreviews.length}) كتتوصل أوتوماتيك لرقمك مع الساعة 21:00 بتوقيت جهازك. وتقدر تجرب الإرسال الفوري دابا.${
+                  serverStatus.templateConfigured
+                    ? ' (Template معتمد مفعّل للرسائل خارج نافذة 24 ساعة).'
+                    : ''
+                }`
+              : 'أي رقم واتساب كيتسجّل هنا كيتجدول أوتوماتيك فـ السيرفر. باش تبدا الرسائل توصل أوتوماتيك فـ الخلفية، زيد مفاتيح Meta (WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID) أو Twilio فـ إعدادات Secrets ديال المنصة ثم عاود شغّل السيرفر، وجرّب بزر «اختبار WhatsApp».'}
           </p>
         </div>
       </section>

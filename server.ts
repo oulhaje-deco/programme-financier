@@ -36,12 +36,40 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 
 const DEFAULT_TIMEZONE = 'Africa/Casablanca';
 const MAX_MESSAGE_LENGTH = 4000;
+const MAX_SUBSCRIBERS = 500;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const RATE_LIMIT_MAX = 20;
+const RATE_LIMIT_MAX_IP = 20;
+const RATE_LIMIT_MAX_PHONE = 6;
+const SCHEDULE_RATE_LIMIT_MAX = 40;
 
-const rateLimitHits = new Map<string, number[]>();
+const ipRateLimitHits = new Map<string, number[]>();
+const phoneRateLimitHits = new Map<string, number[]>();
+const scheduleRateLimitHits = new Map<string, number[]>();
 const lastSentKeys = new Set<string>();
-let scheduledState: ScheduledAlertPayload | null = null;
+const scheduledSubscribers = new Map<string, ScheduledAlertPayload>();
+
+const ARABIC_DIGIT_MAP: Record<string, string> = {
+  '٠': '0',
+  '١': '1',
+  '٢': '2',
+  '٣': '3',
+  '٤': '4',
+  '٥': '5',
+  '٦': '6',
+  '٧': '7',
+  '٨': '8',
+  '٩': '9',
+  '۰': '0',
+  '۱': '1',
+  '۲': '2',
+  '۳': '3',
+  '۴': '4',
+  '۵': '5',
+  '۶': '6',
+  '۷': '7',
+  '۸': '8',
+  '۹': '9',
+};
 
 function detectProvider(): ProviderType {
   if (
@@ -60,9 +88,15 @@ function detectProvider(): ProviderType {
   return 'none';
 }
 
+function maskPhone(digits: string): string {
+  if (digits.length <= 4) return '****';
+  return `***${digits.slice(-4)}`;
+}
+
 function sanitizePhone(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  let digits = raw.replace(/[^\d]/g, '');
+  const ascii = raw.replace(/[٠-٩۰-۹]/g, (d) => ARABIC_DIGIT_MAP[d] ?? d);
+  let digits = ascii.replace(/[^\d]/g, '');
   if (digits.startsWith('00')) {
     digits = digits.slice(2);
   }
@@ -137,25 +171,120 @@ function isAllowedAlertId(value: unknown): value is AlertId {
   );
 }
 
-function checkRateLimit(clientKey: string): boolean {
+function checkRateLimit(
+  store: Map<string, number[]>,
+  key: string,
+  maxHits: number,
+): boolean {
   const now = Date.now();
-  const hits = (rateLimitHits.get(clientKey) ?? []).filter(
-    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
-  );
-  if (hits.length >= RATE_LIMIT_MAX) {
-    rateLimitHits.set(clientKey, hits);
+  const hits = (store.get(key) ?? []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= maxHits) {
+    store.set(key, hits);
     return false;
   }
   hits.push(now);
-  rateLimitHits.set(clientKey, hits);
+  store.set(key, hits);
+  if (store.size > 1000) {
+    for (const [k, v] of store.entries()) {
+      if (v.every((ts) => now - ts >= RATE_LIMIT_WINDOW_MS)) {
+        store.delete(k);
+      }
+    }
+  }
   return true;
+}
+
+function formatSafeMetaError(status: number, body: unknown): {
+  logDetail: string;
+  userMessage: string;
+} {
+  const errObj =
+    body && typeof body === 'object' && 'error' in body
+      ? ((body as {error?: Record<string, unknown>}).error ?? {})
+      : {};
+  const code = typeof errObj.code === 'number' ? errObj.code : status;
+  const rawMsg =
+    typeof errObj.message === 'string'
+      ? errObj.message.slice(0, 200)
+      : `HTTP ${status}`;
+
+  if (code === 190) {
+    return {
+      logDetail: `Meta code=${code} (${rawMsg})`,
+      userMessage:
+        'انتهت صلاحية WHATSAPP_ACCESS_TOKEN أو غير صحيح. جدد التوكن فـ إعدادات Secrets ديال السيرفر.',
+    };
+  }
+  if (code === 131047 || code === 131026) {
+    return {
+      logDetail: `Meta code=${code} (${rawMsg})`,
+      userMessage:
+        'خاص تصيفط رسالة أولاً من رقمك لرقم WhatsApp Business باش تتفتح نافذة 24 ساعة، أو استعمل Template معتمد (WHATSAPP_TEMPLATE_NAME).',
+    };
+  }
+  if (code === 131030) {
+    return {
+      logDetail: `Meta code=${code} (${rawMsg})`,
+      userMessage:
+        'هاد الرقم مازال ما مسجّلش فـ قائمة الأرقام المسموح بها (Allowed Test Recipients) فـ Meta App ديالك.',
+    };
+  }
+  if (code === 100) {
+    return {
+      logDetail: `Meta code=${code} (${rawMsg})`,
+      userMessage:
+        'تحقق من WHATSAPP_PHONE_NUMBER_ID وصيغة الرقم الدولي فـ إعدادات Meta Cloud API.',
+    };
+  }
+  return {
+    logDetail: `Meta status=${status} code=${code} (${rawMsg})`,
+    userMessage: `فشل الإرسال عبر Meta Cloud API (رمز الخطأ: ${code}). تحقق من إعدادات الحساب والتوكن.`,
+  };
+}
+
+function formatSafeTwilioError(status: number, body: unknown): {
+  logDetail: string;
+  userMessage: string;
+} {
+  const errObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const code = typeof errObj.code === 'number' ? errObj.code : status;
+  const rawMsg =
+    typeof errObj.message === 'string'
+      ? errObj.message.slice(0, 200)
+      : `HTTP ${status}`;
+
+  if (code === 20003 || status === 401) {
+    return {
+      logDetail: `Twilio code=${code} (${rawMsg})`,
+      userMessage:
+        'بيانات Twilio غير صحيحة (TWILIO_ACCOUNT_SID أو TWILIO_AUTH_TOKEN). تحقق منهم فـ Secrets.',
+    };
+  }
+  if (code === 63015 || code === 63016) {
+    return {
+      logDetail: `Twilio code=${code} (${rawMsg})`,
+      userMessage:
+        'خاص الرقم ينضم أولاً لـ Twilio Sandbox أو يفتح نافذة 24 ساعة قبل الإرسال.',
+    };
+  }
+  return {
+    logDetail: `Twilio status=${status} code=${code} (${rawMsg})`,
+    userMessage: `فشل الإرسال عبر Twilio WhatsApp (رمز الخطأ: ${code}). تحقق من إعدادات الحساب.`,
+  };
 }
 
 async function sendWhatsAppMessage(
   toDigits: string,
   message: string,
-): Promise<{ok: boolean; provider: ProviderType; error?: string}> {
+  options?: {useTemplateIfConfigured?: boolean},
+): Promise<{
+  ok: boolean;
+  provider: ProviderType;
+  error?: string;
+  errorCode?: string | number;
+}> {
   const provider = detectProvider();
+  const masked = maskPhone(toDigits);
 
   if (provider === 'meta') {
     const token = process.env.WHATSAPP_ACCESS_TOKEN!.trim();
@@ -164,28 +293,54 @@ async function sendWhatsAppMessage(
     const apiVersion = /^v\d+\.\d+$/.test(rawVersion) ? rawVersion : 'v21.0';
     const endpoint = `https://graph.facebook.com/${apiVersion}/${encodeURIComponent(phoneNumberId)}/messages`;
 
+    const templateName = process.env.WHATSAPP_TEMPLATE_NAME?.trim();
+    const templateLang = (process.env.WHATSAPP_TEMPLATE_LANG || 'ar').trim() || 'ar';
+
+    const payload =
+      options?.useTemplateIfConfigured && templateName
+        ? {
+            messaging_product: 'whatsapp',
+            to: toDigits,
+            type: 'template',
+            template: {
+              name: templateName,
+              language: {code: templateLang},
+            },
+          }
+        : {
+            messaging_product: 'whatsapp',
+            to: toDigits,
+            type: 'text',
+            text: {body: message},
+          };
+
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: toDigits,
-        type: 'text',
-        text: {body: message},
-      }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10000),
     });
 
     if (!response.ok) {
+      let errBody: unknown = null;
+      try {
+        errBody = await response.json();
+      } catch {
+        errBody = null;
+      }
+      const {logDetail, userMessage} = formatSafeMetaError(response.status, errBody);
+      console.error(`[WhatsApp] Send failed to ${masked}: ${logDetail}`);
       return {
         ok: false,
         provider,
-        error: 'فشل الإرسال عبر WhatsApp Business Cloud API. تحقق من إعدادات الحساب.',
+        error: userMessage,
+        errorCode: response.status,
       };
     }
+    console.log(`[WhatsApp] Sent via meta to ${masked}`);
     return {ok: true, provider};
   }
 
@@ -218,20 +373,32 @@ async function sendWhatsAppMessage(
       });
 
       if (!response.ok) {
+        let errBody: unknown = null;
+        try {
+          errBody = await response.json();
+        } catch {
+          errBody = null;
+        }
+        const {logDetail, userMessage} = formatSafeTwilioError(response.status, errBody);
+        console.error(`[WhatsApp] Send failed to ${masked}: ${logDetail}`);
         return {
           ok: false,
           provider,
-          error: 'فشل الإرسال عبر Twilio WhatsApp. تحقق من إعدادات الحساب.',
+          error: userMessage,
+          errorCode: response.status,
         };
       }
     }
+    console.log(`[WhatsApp] Sent via twilio to ${masked}`);
     return {ok: true, provider};
   }
 
   return {
     ok: false,
     provider: 'none',
-    error: 'لم يتم بعد ربط حساب WhatsApp Business API أو Twilio في إعدادات السيرفر.',
+    error:
+      'الإرسال الأوتوماتيكي مازال ما مربوطش بالسيرفر. زيد WHATSAPP_ACCESS_TOKEN و WHATSAPP_PHONE_NUMBER_ID (Meta) أو بيانات Twilio فـ إعدادات Secrets ثم عاود شغّل السيرفر.',
+    errorCode: 'NOT_CONFIGURED',
   };
 }
 
@@ -283,7 +450,7 @@ function getDueAlertIds(now: Date, state: ScheduledAlertPayload): AlertId[] {
 
   const due: AlertId[] = [];
   for (const id of state.enabledAlerts) {
-    const key = `${id}:${parts.dateKey}`;
+    const key = `${state.phoneNumber}:${id}:${parts.dateKey}`;
     if (lastSentKeys.has(key)) continue;
 
     if (id === 'daily' || id === 'challenge' || id === 'ratio' || id === 'variable') {
@@ -300,30 +467,41 @@ function getDueAlertIds(now: Date, state: ScheduledAlertPayload): AlertId[] {
 }
 
 async function runSchedulerTick() {
-  if (!scheduledState) return;
+  if (scheduledSubscribers.size === 0) return;
   if (detectProvider() === 'none') return;
 
   const now = new Date();
-  const parts = getZonedDateParts(now, scheduledState.timezone);
-  const dueIds = getDueAlertIds(now, scheduledState);
-  if (dueIds.length === 0) return;
+  for (const state of scheduledSubscribers.values()) {
+    const parts = getZonedDateParts(now, state.timezone);
+    const dueIds = getDueAlertIds(now, state);
+    if (dueIds.length === 0) continue;
 
-  for (const id of dueIds) {
-    const body = sanitizeMessage(scheduledState.alerts[id]);
-    if (!body) continue;
-    try {
-      const result = await sendWhatsAppMessage(scheduledState.phoneNumber, body);
-      if (result.ok) {
-        lastSentKeys.add(`${id}:${parts.dateKey}`);
+    for (const id of dueIds) {
+      const body = sanitizeMessage(state.alerts[id]);
+      if (!body) continue;
+      try {
+        const result = await sendWhatsAppMessage(state.phoneNumber, body, {
+          useTemplateIfConfigured: true,
+        });
+        if (result.ok) {
+          lastSentKeys.add(`${state.phoneNumber}:${id}:${parts.dateKey}`);
+        } else {
+          console.error(
+            `[WhatsApp Scheduler] Alert '${id}' failed for ${maskPhone(state.phoneNumber)}: ${result.errorCode ?? 'error'}`,
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'unknown error';
+        console.error(
+          `[WhatsApp Scheduler] Network error for ${maskPhone(state.phoneNumber)} (${id}): ${msg}`,
+        );
       }
-    } catch {
-      // Retry on the next minute tick within the 21:00-21:04 window
     }
   }
 
   // Keep memory bounded
-  if (lastSentKeys.size > 500) {
-    const keep = Array.from(lastSentKeys).slice(-200);
+  if (lastSentKeys.size > 2000) {
+    const keep = Array.from(lastSentKeys).slice(-800);
     lastSentKeys.clear();
     for (const k of keep) {
       lastSentKeys.add(k);
@@ -341,13 +519,22 @@ async function startServer() {
     res.json({
       configured: provider !== 'none',
       provider,
-      scheduled: Boolean(scheduledState && scheduledState.enabledAlerts.length > 0),
-      enabledCount: scheduledState?.enabledAlerts.length ?? 0,
-      timezone: scheduledState?.timezone ?? DEFAULT_TIMEZONE,
+      templateConfigured: Boolean(process.env.WHATSAPP_TEMPLATE_NAME?.trim()),
+      scheduled: scheduledSubscribers.size > 0,
+      timezone: DEFAULT_TIMEZONE,
     });
   });
 
   app.post('/api/whatsapp/schedule', (req: Request, res: Response) => {
+    const clientKey = req.ip || 'local';
+    if (!checkRateLimit(scheduleRateLimitHits, clientKey, SCHEDULE_RATE_LIMIT_MAX)) {
+      res.status(429).json({
+        ok: false,
+        error: 'طلبات كثيرة فـ وقت قصير. جرب من بعد شوية.',
+      });
+      return;
+    }
+
     const body = req.body as Record<string, unknown> | undefined;
     const phone = sanitizePhone(body?.phoneNumber);
     if (!phone) {
@@ -377,19 +564,28 @@ async function startServer() {
 
     const timezone = sanitizeTimezone(body?.timezone);
 
-    scheduledState = {
-      phoneNumber: phone,
-      enabledAlerts,
-      alerts: sanitizedAlerts,
-      timezone,
-      updatedAt: new Date().toISOString(),
-    };
+    if (enabledAlerts.length === 0) {
+      scheduledSubscribers.delete(phone);
+    } else {
+      if (!scheduledSubscribers.has(phone) && scheduledSubscribers.size >= MAX_SUBSCRIBERS) {
+        const oldestKey = scheduledSubscribers.keys().next().value;
+        if (oldestKey) scheduledSubscribers.delete(oldestKey);
+      }
+      scheduledSubscribers.set(phone, {
+        phoneNumber: phone,
+        enabledAlerts,
+        alerts: sanitizedAlerts,
+        timezone,
+        updatedAt: new Date().toISOString(),
+      });
+    }
 
     const provider = detectProvider();
     res.json({
       ok: true,
       configured: provider !== 'none',
       provider,
+      templateConfigured: Boolean(process.env.WHATSAPP_TEMPLATE_NAME?.trim()),
       enabledCount: enabledAlerts.length,
       timezone,
     });
@@ -397,7 +593,7 @@ async function startServer() {
 
   app.post('/api/whatsapp/send', async (req: Request, res: Response) => {
     const clientKey = req.ip || 'local';
-    if (!checkRateLimit(clientKey)) {
+    if (!checkRateLimit(ipRateLimitHits, clientKey, RATE_LIMIT_MAX_IP)) {
       res.status(429).json({
         ok: false,
         error: 'وصلتي للحد الأقصى ديال الإرسال فـ هاد الوقت. جرب من بعد شوية.',
@@ -411,6 +607,14 @@ async function startServer() {
       res.status(400).json({
         ok: false,
         error: 'رقم WhatsApp غير صحيح.',
+      });
+      return;
+    }
+
+    if (!checkRateLimit(phoneRateLimitHits, phone, RATE_LIMIT_MAX_PHONE)) {
+      res.status(429).json({
+        ok: false,
+        error: 'تم إرسال بزاف ديال الرسائل لهاد الرقم دابا. تسنى شوية وعاود جرب.',
       });
       return;
     }
@@ -434,14 +638,18 @@ async function startServer() {
     }
 
     try {
-      const result = await sendWhatsAppMessage(phone, message);
+      const result = await sendWhatsAppMessage(phone, message, {
+        useTemplateIfConfigured: alertId !== 'test',
+      });
       if (!result.ok) {
         const statusCode = result.provider === 'none' ? 503 : 502;
         res.status(statusCode).json(result);
         return;
       }
       res.json(result);
-    } catch {
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'unknown error';
+      console.error(`[WhatsApp] Request error for ${maskPhone(phone)}: ${msg}`);
       res.status(502).json({
         ok: false,
         provider: detectProvider(),

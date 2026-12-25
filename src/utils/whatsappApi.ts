@@ -12,8 +12,9 @@ export type WhatsAppAlertId =
 export interface WhatsAppServerStatus {
   configured: boolean;
   provider: 'meta' | 'twilio' | 'none';
+  templateConfigured?: boolean;
   scheduled: boolean;
-  enabledCount: number;
+  enabledCount?: number;
   timezone: string;
 }
 
@@ -21,7 +22,31 @@ export interface WhatsAppSendResult {
   ok: boolean;
   provider?: 'meta' | 'twilio' | 'none';
   error?: string;
+  errorCode?: string | number;
 }
+
+const ARABIC_DIGITS: Record<string, string> = {
+  '٠': '0',
+  '١': '1',
+  '٢': '2',
+  '٣': '3',
+  '٤': '4',
+  '٥': '5',
+  '٦': '6',
+  '٧': '7',
+  '٨': '8',
+  '٩': '9',
+  '۰': '0',
+  '۱': '1',
+  '۲': '2',
+  '۳': '3',
+  '۴': '4',
+  '۵': '5',
+  '۶': '6',
+  '۷': '7',
+  '۸': '8',
+  '۹': '9',
+};
 
 export async function fetchWhatsAppStatus(): Promise<WhatsAppServerStatus | null> {
   try {
@@ -41,7 +66,8 @@ export async function syncWhatsAppSchedule(params: {
   settings: WhatsAppAlertSettings;
   previews: { id: WhatsAppAlertId; key: keyof WhatsAppAlertSettings; message: string }[];
 }): Promise<WhatsAppServerStatus | null> {
-  const cleanPhone = params.phoneNumber.replace(/[^\d]/g, '');
+  const asciiPhone = params.phoneNumber.replace(/[٠-٩۰-۹]/g, (d) => ARABIC_DIGITS[d] ?? d);
+  const cleanPhone = asciiPhone.replace(/[^\d]/g, '');
   if (cleanPhone.length < 9) return null;
 
   const enabledAlerts: WhatsAppAlertId[] = [];
@@ -78,12 +104,14 @@ export async function syncWhatsAppSchedule(params: {
       ok?: boolean;
       configured: boolean;
       provider: 'meta' | 'twilio' | 'none';
+      templateConfigured?: boolean;
       enabledCount: number;
       timezone: string;
     };
     return {
       configured: json.configured,
       provider: json.provider,
+      templateConfigured: json.templateConfigured,
       scheduled: json.enabledCount > 0,
       enabledCount: json.enabledCount,
       timezone: json.timezone,
