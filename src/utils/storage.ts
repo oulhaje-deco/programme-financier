@@ -142,6 +142,23 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
     },
     notifications: {
       enabled: Boolean(rawNotif.enabled),
+      permissionPrompted: Boolean(rawNotif.permissionPrompted),
+      onDailyExpenses:
+        rawNotif.onDailyExpenses !== undefined
+          ? Boolean(rawNotif.onDailyExpenses)
+          : DEFAULT_APP_SETTINGS.notifications.onDailyExpenses,
+      onBudget80:
+        rawNotif.onBudget80 !== undefined
+          ? Boolean(rawNotif.onBudget80)
+          : DEFAULT_APP_SETTINGS.notifications.onBudget80,
+      onGoalReached:
+        rawNotif.onGoalReached !== undefined
+          ? Boolean(rawNotif.onGoalReached)
+          : DEFAULT_APP_SETTINGS.notifications.onGoalReached,
+      onFridayBackup:
+        rawNotif.onFridayBackup !== undefined
+          ? Boolean(rawNotif.onFridayBackup)
+          : DEFAULT_APP_SETTINGS.notifications.onFridayBackup,
       onNewIncome:
         rawNotif.onNewIncome !== undefined
           ? Boolean(rawNotif.onNewIncome)
@@ -165,6 +182,18 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
       lastMonthReminderKey:
         typeof rawNotif.lastMonthReminderKey === 'string'
           ? rawNotif.lastMonthReminderKey
+          : undefined,
+      lastDailyReminderDate:
+        typeof rawNotif.lastDailyReminderDate === 'string'
+          ? rawNotif.lastDailyReminderDate
+          : undefined,
+      lastBudget80MonthKey:
+        typeof rawNotif.lastBudget80MonthKey === 'string'
+          ? rawNotif.lastBudget80MonthKey
+          : undefined,
+      lastFridayBackupDate:
+        typeof rawNotif.lastFridayBackupDate === 'string'
+          ? rawNotif.lastFridayBackupDate
           : undefined,
     },
     security: {

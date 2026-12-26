@@ -244,12 +244,20 @@ export interface ThemeScheduleSettings {
 
 export interface NotificationSettings {
   enabled: boolean;
+  permissionPrompted?: boolean;
+  onDailyExpenses: boolean;
+  onBudget80: boolean;
+  onGoalReached: boolean;
+  onFridayBackup: boolean;
   onNewIncome: boolean;
   onLargeExpense: boolean;
   largeExpenseThreshold: number;
   onMonthStart: boolean;
   reminderTime: string; // HH:MM
   lastMonthReminderKey?: string; // YYYY-MM
+  lastDailyReminderDate?: string; // YYYY-MM-DD
+  lastBudget80MonthKey?: string; // YYYY-MM
+  lastFridayBackupDate?: string; // YYYY-MM-DD
 }
 
 export interface SecuritySettings {
@@ -314,11 +322,16 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   },
   notifications: {
     enabled: false,
+    permissionPrompted: false,
+    onDailyExpenses: true,
+    onBudget80: true,
+    onGoalReached: true,
+    onFridayBackup: true,
     onNewIncome: true,
     onLargeExpense: true,
     largeExpenseThreshold: 500,
     onMonthStart: true,
-    reminderTime: '21:00',
+    reminderTime: '20:00',
   },
   security: {
     pinEnabled: false,

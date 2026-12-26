@@ -5,6 +5,7 @@ import {
   Bell,
   BellRing,
   Clock,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -20,7 +21,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { AppData, AppSettings, CurrencyCode } from '../types';
+import { AppData, AppSettings, CurrencyCode, PageId } from '../types';
 import { normalizeWaPhone } from '../utils/waLinks';
 import {
   APP_VERSION,
@@ -29,6 +30,13 @@ import {
 } from '../utils/i18n';
 import { LanguageMenuButton } from './LanguageMenuButton';
 import { getPageStrings } from '../utils/locales';
+import {
+  PUSH_STRINGS,
+  getNotificationPermission,
+  requestNotificationPermission,
+  showNativeNotification,
+} from '../utils/pushNotifications';
+import { getSavedFcmToken, registerFcmToken } from '../utils/fcm';
 import {
   enrollBiometric,
   generateSalt,
@@ -46,6 +54,7 @@ interface SettingsPageProps {
   onImportData: (imported: AppData) => void;
   onResetAllData: () => void;
   onBack: () => void;
+  onNavigate?: (page: PageId) => void;
   onLockNow: () => void;
   onNotify: (msg: string) => void;
 }
@@ -80,6 +89,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onImportData,
   onResetAllData,
   onBack,
+  onNavigate,
   onLockNow,
   onNotify,
 }) => {
@@ -87,9 +97,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [waNumberInput, setWaNumberInput] = useState(data.whatsapp.phoneNumber);
   const t = TRANSLATIONS[settings.language];
   const s = t.settings;
+  const push = PUSH_STRINGS[settings.language] ?? PUSH_STRINGS['ar-ma'];
   const settingsExtra = getPageStrings(settings.language).settingsExtra;
   const isRtl = getLanguageDir(settings.language) === 'rtl';
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermission(),
+  );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -117,16 +131,95 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handleToggleNotificationsMaster = async () => {
     const nextEnabled = !settings.notifications.enabled;
+    if (nextEnabled) {
+      const perm = await requestNotificationPermission();
+      setNotifPermission(perm);
+      onUpdateSettings((prev) => ({
+        ...prev,
+        notifications: {
+          ...prev.notifications,
+          enabled: perm !== 'denied',
+          permissionPrompted: true,
+        },
+      }));
+      if (perm === 'granted') {
+        void registerFcmToken();
+        onNotify(push.promptGrantedToast);
+      } else if (perm === 'denied') {
+        onNotify(push.promptBlockedToast);
+      } else {
+        onNotify(push.promptUnsupportedToast);
+      }
+      return;
+    }
     onUpdateSettings((prev) => ({
       ...prev,
-      notifications: { ...prev.notifications, enabled: nextEnabled },
+      notifications: { ...prev.notifications, enabled: false, permissionPrompted: true },
     }));
-    if (nextEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      try {
-        await Notification.requestPermission();
-      } catch {
-        // Fallback to in-app notifications silently
+  };
+
+  const handleTestNotification = async () => {
+    let perm = getNotificationPermission();
+    if (perm === 'default') {
+      perm = await requestNotificationPermission();
+      setNotifPermission(perm);
+    }
+    if (perm === 'denied') {
+      onNotify(push.promptBlockedToast);
+      return;
+    }
+    if (perm === 'granted') {
+      void registerFcmToken();
+      onUpdateSettings((prev) => ({
+        ...prev,
+        notifications: { ...prev.notifications, enabled: true, permissionPrompted: true },
+      }));
+      const ok = await showNativeNotification({
+        title: push.testTitle,
+        body: push.testBody,
+        page: 'expenses',
+        tag: `test-${Date.now()}`,
+        onFallbackNavigate: onNavigate,
+      });
+      onNotify(ok ? push.testSentToast : push.testBody);
+      return;
+    }
+    onNotify(push.promptUnsupportedToast);
+  };
+
+  const handleCopyFcmToken = async () => {
+    let perm = getNotificationPermission();
+    if (perm === 'default') {
+      perm = await requestNotificationPermission();
+      setNotifPermission(perm);
+    }
+    if (perm === 'denied') {
+      onNotify(push.promptBlockedToast);
+      return;
+    }
+    if (perm !== 'granted') {
+      onNotify(push.promptUnsupportedToast);
+      return;
+    }
+    onUpdateSettings((prev) => ({
+      ...prev,
+      notifications: { ...prev.notifications, enabled: true, permissionPrompted: true },
+    }));
+    const res = await registerFcmToken();
+    const token = res.token ?? getSavedFcmToken();
+    if (!token) {
+      if (res.reason === 'sw-missing') {
+        onNotify(push.tokenSwMissingToast);
+      } else {
+        onNotify(push.tokenErrorToast);
       }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(token);
+      onNotify(push.tokenCopiedToast);
+    } catch {
+      onNotify(token);
     }
   };
 
@@ -407,8 +500,78 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
         </div>
 
+        {notifPermission === 'denied' && (
+          <p className="text-xs font-semibold text-[#B42318] bg-[#FDF4F2] border border-[#B42318]/30 rounded-xl px-3.5 py-2.5">
+            {push.blockedNote}
+          </p>
+        )}
+
         <div className={`space-y-3 ${settings.notifications.enabled ? '' : 'opacity-55'}`}>
           <div className="flex items-center justify-between gap-3 py-1">
+            <span className="text-sm font-medium text-[#0F3D2E]">{push.dailyExpensesLabel}</span>
+            {renderSwitch(
+              settings.notifications.onDailyExpenses,
+              () =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    onDailyExpenses: !prev.notifications.onDailyExpenses,
+                  },
+                })),
+              push.dailyExpensesLabel,
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
+            <span className="text-sm font-medium text-[#0F3D2E]">{push.budget80Label}</span>
+            {renderSwitch(
+              settings.notifications.onBudget80,
+              () =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    onBudget80: !prev.notifications.onBudget80,
+                  },
+                })),
+              push.budget80Label,
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
+            <span className="text-sm font-medium text-[#0F3D2E]">{push.goalReachedLabel}</span>
+            {renderSwitch(
+              settings.notifications.onGoalReached,
+              () =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    onGoalReached: !prev.notifications.onGoalReached,
+                  },
+                })),
+              push.goalReachedLabel,
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
+            <span className="text-sm font-medium text-[#0F3D2E]">{push.fridayBackupLabel}</span>
+            {renderSwitch(
+              settings.notifications.onFridayBackup,
+              () =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    onFridayBackup: !prev.notifications.onFridayBackup,
+                  },
+                })),
+              push.fridayBackupLabel,
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
             <span className="text-sm font-medium text-[#0F3D2E]">{s.notifyNewIncome}</span>
             {renderSwitch(
               settings.notifications.onNewIncome,
@@ -486,7 +649,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
             <span className="inline-flex items-center gap-2 text-sm font-medium text-[#0F3D2E]">
               <Clock className="w-4 h-4 text-[#9E7B3B]" />
-              <span>{s.reminderTime}</span>
+              <span>{push.dailyTimeHint}</span>
             </span>
             <input
               type="time"
@@ -496,13 +659,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   ...prev,
                   notifications: {
                     ...prev.notifications,
-                    reminderTime: e.target.value,
+                    reminderTime: e.target.value || '20:00',
                   },
                 }))
               }
               className="min-h-[38px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-semibold text-sm tabular-nums"
             />
           </div>
+        </div>
+
+        <div className="pt-2 border-t gold-divider flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void handleTestNotification()}
+            className="min-h-[42px] px-4 rounded-xl gold-button text-xs sm:text-sm inline-flex items-center gap-2 whitespace-nowrap"
+          >
+            <BellRing className="w-4 h-4" />
+            <span>{push.testBtn}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleCopyFcmToken()}
+            className="min-h-[42px] px-4 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap"
+          >
+            <Copy className="w-4 h-4 text-[#9E7B3B]" />
+            <span>{push.copyTokenBtn}</span>
+          </button>
         </div>
       </section>
 

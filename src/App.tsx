@@ -63,6 +63,16 @@ import { WhatsAppAlertsPage } from './components/WhatsAppAlertsPage';
 import { AlertSettingsPage } from './components/AlertSettingsPage';
 import { SettingsPage } from './components/SettingsPage';
 import { PinLockScreen } from './components/PinLockScreen';
+import { NotificationPermissionModal } from './components/NotificationPermissionModal';
+import {
+  PUSH_STRINGS,
+  getNotificationPermission,
+  parsePageParam,
+  requestNotificationPermission,
+  showNativeNotification,
+} from './utils/pushNotifications';
+import { initFirebaseAnalytics } from './firebase';
+import { listenForegroundFcmMessages, registerFcmToken } from './utils/fcm';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -70,7 +80,14 @@ function makeId(prefix: string): string {
 
 export default function App() {
   const [data, setData] = useState<AppData>(() => loadAppData());
-  const [activePage, setActivePage] = useState<PageId>('income');
+  const [activePage, setActivePage] = useState<PageId>(() => {
+    try {
+      const fromUrl = parsePageParam(new URLSearchParams(window.location.search).get('page'));
+      return fromUrl ?? 'income';
+    } catch {
+      return 'income';
+    }
+  });
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
   const [openRatioEditorOnSplit, setOpenRatioEditorOnSplit] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -96,6 +113,7 @@ export default function App() {
   });
 
   const pageStrings = getPageStrings(data.settings.language);
+  const pushStrings = PUSH_STRINGS[data.settings.language] ?? PUSH_STRINGS['ar-ma'];
 
   useEffect(() => {
     saveAppData(data);
@@ -163,21 +181,85 @@ export default function App() {
     setToast(message);
   }, []);
 
-  const pushBrowserNotification = useCallback(
-    (body: string) => {
-      try {
-        if (
-          data.settings.notifications.enabled &&
-          typeof Notification !== 'undefined' &&
-          Notification.permission === 'granted'
-        ) {
-          new Notification(TRANSLATIONS[data.settings.language].appName, { body });
-        }
-      } catch {
-        // Ignore notification errors in restricted contexts
+  const handleNavigate = useCallback((page: PageId) => {
+    setActivePage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Initialize Firebase Analytics once on startup
+  useEffect(() => {
+    initFirebaseAnalytics();
+  }, []);
+
+  // Register FCM token & subscribe to foreground FCM messages when notifications are enabled
+  useEffect(() => {
+    if (!data.settings.notifications.enabled) return;
+    if (getNotificationPermission() !== 'granted') return;
+
+    void registerFcmToken();
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+    void listenForegroundFcmMessages((msg) => {
+      notify(msg.body ? `${msg.title} — ${msg.body}` : msg.title);
+      void showNativeNotification({
+        title: msg.title,
+        body: msg.body,
+        page: msg.page,
+        tag: msg.tag,
+        onFallbackNavigate: handleNavigate,
+      });
+    }).then((unsub) => {
+      if (cancelled) {
+        unsub();
+      } else {
+        cleanup = unsub;
       }
+    });
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [data.settings.notifications.enabled, notify, handleNavigate]);
+
+  // Listen to Service Worker notification clicks so tapping jumps to the right page
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'NOTIFICATION_NAVIGATE') {
+        const target = parsePageParam(event.data.page);
+        if (target) handleNavigate(target);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, [handleNavigate]);
+
+  // Clear ?page= query param after initial deep-link load so refresh stays clean
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('page')) {
+        url.searchParams.delete('page');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Ignore URL manipulation issues
+    }
+  }, []);
+
+  const pushBrowserNotification = useCallback(
+    (body: string, options?: { title?: string; page?: PageId; tag?: string }) => {
+      if (!data.settings.notifications.enabled) return;
+      void showNativeNotification({
+        title: options?.title ?? TRANSLATIONS[data.settings.language].appName,
+        body,
+        page: options?.page ?? 'income',
+        tag: options?.tag,
+        onFallbackNavigate: handleNavigate,
+      });
     },
-    [data.settings.notifications.enabled, data.settings.language],
+    [data.settings.notifications.enabled, data.settings.language, handleNavigate],
   );
 
   // Month-start split reminder
@@ -190,7 +272,7 @@ export default function App() {
     if (dayOfMonth <= 3 && notifications.lastMonthReminderKey !== monthKey) {
       const msg = TRANSLATIONS[language].settings.monthReminderAlert;
       notify(msg);
-      pushBrowserNotification(msg);
+      pushBrowserNotification(msg, { page: 'split', tag: `month-start-${monthKey}` });
       setData((prev) => ({
         ...prev,
         settings: {
@@ -203,6 +285,128 @@ export default function App() {
       }));
     }
   }, [data.settings, notify, pushBrowserNotification]);
+
+  // Daily 20:00 (customizable) expenses reminder + Friday backup reminder
+  useEffect(() => {
+    const checkScheduledNotifications = () => {
+      const { notifications } = data.settings;
+      if (!notifications.enabled) return;
+
+      const now = new Date();
+      const today = getTodayISO();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const targetTime = notifications.reminderTime || '20:00';
+
+      // Daily reminder at reminderTime -> opens Expenses page
+      if (
+        notifications.onDailyExpenses &&
+        hhmm >= targetTime &&
+        notifications.lastDailyReminderDate !== today
+      ) {
+        notify(pushStrings.dailyExpensesTitle);
+        pushBrowserNotification(pushStrings.dailyExpensesBody, {
+          title: pushStrings.dailyExpensesTitle,
+          page: 'expenses',
+          tag: `daily-expenses-${today}`,
+        });
+        setData((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            notifications: {
+              ...prev.settings.notifications,
+              lastDailyReminderDate: today,
+            },
+          },
+        }));
+      }
+
+      // Every Friday (day 5) -> opens Settings page for backup
+      if (
+        notifications.onFridayBackup &&
+        now.getDay() === 5 &&
+        notifications.lastFridayBackupDate !== today
+      ) {
+        notify(pushStrings.fridayBackupTitle);
+        pushBrowserNotification(pushStrings.fridayBackupBody, {
+          title: pushStrings.fridayBackupTitle,
+          page: 'settings',
+          tag: `friday-backup-${today}`,
+        });
+        setData((prev) => ({
+          ...prev,
+          settings: {
+            ...prev.settings,
+            notifications: {
+              ...prev.settings.notifications,
+              lastFridayBackupDate: today,
+            },
+          },
+        }));
+      }
+    };
+
+    checkScheduledNotifications();
+    const timer = window.setInterval(checkScheduledNotifications, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkScheduledNotifications();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [
+    data.settings,
+    notify,
+    pushBrowserNotification,
+    pushStrings.dailyExpensesTitle,
+    pushStrings.dailyExpensesBody,
+    pushStrings.fridayBackupTitle,
+    pushStrings.fridayBackupBody,
+  ]);
+
+  // Budget reaches 80% of this month's income -> opens Reports page
+  useEffect(() => {
+    const { notifications } = data.settings;
+    if (!notifications.enabled || !notifications.onBudget80) return;
+    const currentMonth = getCurrentMonthKey();
+    if (notifications.lastBudget80MonthKey === currentMonth) return;
+
+    const monthIncome = sumIncome(
+      data.incomes.filter((i) => i.date.slice(0, 7) === currentMonth),
+    );
+    const monthExpenses = sumExpenses(
+      data.expenses.filter((e) => e.date.slice(0, 7) === currentMonth),
+    );
+
+    if (monthIncome > 0 && monthExpenses / monthIncome >= 0.8) {
+      notify(pushStrings.budget80Title);
+      pushBrowserNotification(pushStrings.budget80Body, {
+        title: pushStrings.budget80Title,
+        page: 'reports',
+        tag: `budget-80-${currentMonth}`,
+      });
+      setData((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          notifications: {
+            ...prev.settings.notifications,
+            lastBudget80MonthKey: currentMonth,
+          },
+        },
+      }));
+    }
+  }, [
+    data.incomes,
+    data.expenses,
+    data.settings,
+    notify,
+    pushBrowserNotification,
+    pushStrings.budget80Title,
+    pushStrings.budget80Body,
+  ]);
 
   // Weekly automatic internal backup snapshot
   useEffect(() => {
@@ -351,11 +555,6 @@ export default function App() {
     pageStrings.toasts.waSummaryDaily,
   ]);
 
-  const handleNavigate = (page: PageId) => {
-    setActivePage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleAddIncome = (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => {
     const newEntry: IncomeEntry = {
       ...entry,
@@ -391,6 +590,13 @@ export default function App() {
         },
         pageStrings.toasts.waGoalReached,
       );
+      if (data.settings.notifications.enabled && data.settings.notifications.onGoalReached) {
+        pushBrowserNotification(pushStrings.goalReachedBody, {
+          title: pushStrings.goalReachedTitle,
+          page: 'savings',
+          tag: `goal-reached-${goal}`,
+        });
+      }
       setData((prev) => ({
         ...prev,
         settings: {
@@ -417,7 +623,7 @@ export default function App() {
     if (data.settings.notifications.enabled && data.settings.notifications.onNewIncome) {
       const msg = `${TRANSLATIONS[data.settings.language].settings.newIncomeAlert} ${formatMoney(entry.amount)}`;
       notify(msg);
-      pushBrowserNotification(msg);
+      pushBrowserNotification(msg, { page: 'income', tag: 'new-income' });
     } else {
       notify(pageStrings.toasts.incomeAdded);
     }
@@ -466,7 +672,7 @@ export default function App() {
     ) {
       const msg = `${TRANSLATIONS[language].settings.largeExpenseAlert} ${entry.title} (${formatMoney(entry.amount)})`;
       notify(msg);
-      pushBrowserNotification(msg);
+      pushBrowserNotification(msg, { page: 'expenses', tag: 'large-expense' });
     } else {
       notify(pageStrings.toasts.expenseAdded);
     }
@@ -640,6 +846,13 @@ export default function App() {
         `${pageStrings.toasts.challengeCompleted} ${target.name}`,
       );
       notify(`${pageStrings.toasts.challengeCompleted} ${target.name}`);
+      if (data.settings.notifications.enabled && data.settings.notifications.onGoalReached) {
+        pushBrowserNotification(pushStrings.goalReachedBody, {
+          title: pushStrings.goalReachedTitle,
+          page: 'savings',
+          tag: `challenge-complete-${target.id}`,
+        });
+      }
     }
   };
 
@@ -896,10 +1109,55 @@ export default function App() {
           onImportData={handleImportData}
           onResetAllData={handleResetAllData}
           onBack={() => handleNavigate('income')}
+          onNavigate={handleNavigate}
           onLockNow={() => setIsLocked(true)}
           onNotify={notify}
         />
       )}
+
+      {/* First-open notification permission prompt */}
+      {!data.settings.notifications.permissionPrompted &&
+        getNotificationPermission() !== 'granted' && (
+          <NotificationPermissionModal
+            language={data.settings.language}
+            onAllow={() => {
+              void (async () => {
+                const perm = await requestNotificationPermission();
+                handleUpdateSettings((prev) => ({
+                  ...prev,
+                  notifications: {
+                    ...prev.notifications,
+                    enabled: perm === 'granted',
+                    permissionPrompted: true,
+                  },
+                }));
+                if (perm === 'granted') {
+                  notify(pushStrings.promptGrantedToast);
+                  void showNativeNotification({
+                    title: pushStrings.testTitle,
+                    body: pushStrings.testBody,
+                    page: 'expenses',
+                    tag: 'welcome-notif',
+                    onFallbackNavigate: handleNavigate,
+                  });
+                } else if (perm === 'denied') {
+                  notify(pushStrings.promptBlockedToast);
+                } else {
+                  notify(pushStrings.promptUnsupportedToast);
+                }
+              })();
+            }}
+            onLater={() => {
+              handleUpdateSettings((prev) => ({
+                ...prev,
+                notifications: {
+                  ...prev.notifications,
+                  permissionPrompted: true,
+                },
+              }));
+            }}
+          />
+        )}
 
       {/* Ready-to-send WhatsApp link banner (fallback when browser blocks auto tab) */}
       {pendingWaLink && (
