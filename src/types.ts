@@ -233,6 +233,12 @@ export interface NotificationSettings {
   enabled: boolean;
   permissionPrompted?: boolean;
   onNewExpense: boolean;
+  onNewIncome: boolean;
+  onBudgetNear: boolean;
+  onBudgetExceeded: boolean;
+  onDailyReminder: boolean;
+  dailyReminderTime: string; // HH:MM
+  onWeeklySummary: boolean;
 }
 
 export interface SecuritySettings {
@@ -275,6 +281,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     enabled: false,
     permissionPrompted: false,
     onNewExpense: true,
+    onNewIncome: true,
+    onBudgetNear: true,
+    onBudgetExceeded: true,
+    onDailyReminder: true,
+    dailyReminderTime: '21:00',
+    onWeeklySummary: true,
   },
   security: {
     pinEnabled: false,

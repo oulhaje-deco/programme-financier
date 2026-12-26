@@ -3,6 +3,7 @@ import {
   AppData,
   AppLanguage,
   AppSettings,
+  DEFAULT_SPLIT_RATIOS,
   EMPTY_APP_DATA,
   ExpenseEntry,
   IncomeEntry,
@@ -18,11 +19,16 @@ import {
   generateChallengeSquares,
   getCurrentMonthKey,
   getTodayISO,
+  isInCurrentWeek,
+  round2,
   setDisplayPrefs,
+  sumExpenses,
+  sumIncome,
 } from './utils/finance';
 import { getLanguageDir } from './utils/i18n';
 import {
   getLocalizedCategory,
+  getLocalizedIncomeSource,
   getPageStrings,
 } from './utils/locales';
 import { getSystemPrefersDark, resolveIsDarkTheme } from './utils/theme';
@@ -81,10 +87,12 @@ export default function App() {
   );
   const [themeNowTick, setThemeNowTick] = useState<number>(() => Date.now());
   const [forcePromptModal, setForcePromptModal] = useState(false);
-  const [pendingExpenseNotif, setPendingExpenseNotif] = useState<{
+  const [pendingNotif, setPendingNotif] = useState<{
     id: string;
     title: string;
     body: string;
+    page: PageId;
+    tag: string;
   } | null>(null);
 
   // Synchronously apply display preferences so formatMoney works globally on every page
@@ -268,6 +276,102 @@ export default function App() {
       window.removeEventListener('pwa-offline-ready', handleOfflineReady);
   }, [notify, pageStrings.toasts.offlineReady]);
 
+  // Scheduled notifications: daily night expense reminder & weekly summary
+  useEffect(() => {
+    const { notifications } = data.settings;
+    if (!notifications.enabled) return;
+    if (!notifications.onDailyReminder && !notifications.onWeeklySummary) return;
+    if (getNotificationPermission() !== 'granted') return;
+
+    const DAILY_KEY = 'barnamaji_mali_last_daily_notif_v1';
+    const WEEKLY_KEY = 'barnamaji_mali_last_weekly_notif_v1';
+
+    const checkScheduledAlerts = () => {
+      if (getNotificationPermission() !== 'granted') return;
+      const now = new Date();
+      const today = getTodayISO();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes(),
+      ).padStart(2, '0')}`;
+
+      if (notifications.onDailyReminder) {
+        const targetTime = notifications.dailyReminderTime || '21:00';
+        try {
+          const lastDaily = window.localStorage.getItem(DAILY_KEY);
+          if (hhmm >= targetTime && lastDaily !== today) {
+            window.localStorage.setItem(DAILY_KEY, today);
+            void showNativeNotification({
+              title: pushStrings.dailyReminderNotifTitle,
+              body: pushStrings.dailyReminderNotifBody,
+              page: 'expenses',
+              tag: `daily-reminder-${today}`,
+              onFallbackNavigate: handleNavigate,
+            });
+          }
+        } catch {
+          // Ignore storage issues
+        }
+      }
+
+      if (notifications.onWeeklySummary) {
+        // Compute current week's Monday ISO as a unique week key
+        const dayOfWeek = now.getDay() === 0 ? 7 : now.getDay();
+        const monday = new Date(now);
+        monday.setDate(now.getDate() - (dayOfWeek - 1));
+        const weekKey = `${monday.getFullYear()}-${String(
+          monday.getMonth() + 1,
+        ).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+
+        // Send once per week on Sunday evening (or later that day if opened after 18:00)
+        if (now.getDay() === 0 && hhmm >= '18:00') {
+          try {
+            const lastWeekly = window.localStorage.getItem(WEEKLY_KEY);
+            if (lastWeekly !== weekKey) {
+              window.localStorage.setItem(WEEKLY_KEY, weekKey);
+              const weekIncome = round2(
+                sumIncome(data.incomes.filter((i) => isInCurrentWeek(i.date, today))),
+              );
+              const weekExpense = round2(
+                sumExpenses(data.expenses.filter((e) => isInCurrentWeek(e.date, today))),
+              );
+              const weekNet = round2(weekIncome - weekExpense);
+              void showNativeNotification({
+                title: pushStrings.weeklySummaryNotifTitle,
+                body: pushStrings.weeklySummaryNotifBody(
+                  formatMoney(weekIncome),
+                  formatMoney(weekExpense),
+                  formatMoney(weekNet),
+                ),
+                page: 'reports',
+                tag: `weekly-summary-${weekKey}`,
+                onFallbackNavigate: handleNavigate,
+              });
+            }
+          } catch {
+            // Ignore storage issues
+          }
+        }
+      }
+    };
+
+    checkScheduledAlerts();
+    const interval = window.setInterval(checkScheduledAlerts, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkScheduledAlerts();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [
+    data.settings,
+    data.incomes,
+    data.expenses,
+    pushStrings,
+    handleNavigate,
+  ]);
+
   const handleAddIncome = (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => {
     const newEntry: IncomeEntry = {
       ...entry,
@@ -279,7 +383,37 @@ export default function App() {
       incomes: [newEntry, ...prev.incomes],
     }));
     setSelectedMonth(entry.date.slice(0, 7));
-    notify(pageStrings.toasts.incomeAdded);
+
+    const { notifications, language } = data.settings;
+    const perm = getNotificationPermission();
+    const sourceLabel = getLocalizedIncomeSource(language, entry.source);
+    const body = `${sourceLabel} — ${formatMoney(entry.amount)}${
+      entry.note ? ` (${entry.note})` : ''
+    }`;
+
+    if (perm === 'granted' && notifications.enabled && notifications.onNewIncome) {
+      notify(`${pushStrings.newIncomeNotifTitle}: ${body}`);
+      void showNativeNotification({
+        title: pushStrings.newIncomeNotifTitle,
+        body,
+        page: 'income',
+        tag: `new-income-${newEntry.id}`,
+        onFallbackNavigate: handleNavigate,
+      });
+      void registerFcmToken();
+    } else if (perm === 'default' && notifications.onNewIncome) {
+      setPendingNotif({
+        id: newEntry.id,
+        title: pushStrings.newIncomeNotifTitle,
+        body,
+        page: 'income',
+        tag: `new-income-${newEntry.id}`,
+      });
+      setForcePromptModal(true);
+      notify(`${pushStrings.newIncomeNotifTitle}: ${body}`);
+    } else {
+      notify(pageStrings.toasts.incomeAdded);
+    }
   };
 
   const handleDeleteIncome = (id: string) => {
@@ -306,24 +440,109 @@ export default function App() {
     const catLabel = getLocalizedCategory(language, entry.category).label;
     const body = `${entry.title} — ${formatMoney(entry.amount)} (${catLabel})`;
 
-    if (perm === 'granted' && notifications.enabled && notifications.onNewExpense) {
-      notify(`${pushStrings.newExpenseNotifTitle}: ${body}`);
-      void showNativeNotification({
-        title: pushStrings.newExpenseNotifTitle,
-        body,
-        page: 'expenses',
-        tag: `new-expense-${newEntry.id}`,
-        onFallbackNavigate: handleNavigate,
-      });
-      void registerFcmToken();
-    } else if (perm === 'default' && notifications.onNewExpense) {
-      setPendingExpenseNotif({
-        id: newEntry.id,
-        title: pushStrings.newExpenseNotifTitle,
-        body,
-      });
+    // Check category budget status transition (edge-triggered: near 80% / exceeded >100%)
+    const monthKey = entry.date.slice(0, 7);
+    const monthIncome = round2(
+      sumIncome(data.incomes.filter((i) => i.date.slice(0, 7) === monthKey)),
+    );
+    const plannedPercent =
+      data.splitRatios[entry.category] ?? DEFAULT_SPLIT_RATIOS[entry.category];
+    const plannedAmount = round2(monthIncome * (plannedPercent / 100));
+    const prevSpent = round2(
+      sumExpenses(
+        data.expenses.filter(
+          (e) => e.date.slice(0, 7) === monthKey && e.category === entry.category,
+        ),
+      ),
+    );
+    const nextSpent = round2(prevSpent + entry.amount);
+
+    const budgetAlert: { title: string; body: string; tag: string } | null = (() => {
+      if (monthIncome <= 0 || plannedAmount <= 0) return null;
+      if (
+        notifications.onBudgetExceeded &&
+        prevSpent <= plannedAmount &&
+        nextSpent > plannedAmount
+      ) {
+        return {
+          title: pushStrings.budgetExceededNotifTitle,
+          body: pushStrings.budgetExceededNotifBody(
+            catLabel,
+            formatMoney(nextSpent),
+            formatMoney(plannedAmount),
+          ),
+          tag: `budget-over-${monthKey}-${entry.category}`,
+        };
+      }
+      const prevRatio = prevSpent / plannedAmount;
+      const nextRatio = nextSpent / plannedAmount;
+      if (
+        notifications.onBudgetNear &&
+        prevRatio < 0.8 &&
+        nextRatio >= 0.8 &&
+        nextRatio <= 1
+      ) {
+        return {
+          title: pushStrings.budgetNearNotifTitle,
+          body: pushStrings.budgetNearNotifBody(
+            catLabel,
+            Math.round(nextRatio * 100),
+            formatMoney(nextSpent),
+            formatMoney(plannedAmount),
+          ),
+          tag: `budget-near-${monthKey}-${entry.category}`,
+        };
+      }
+      return null;
+    })();
+
+    if (perm === 'granted' && notifications.enabled) {
+      let toastMessage = pageStrings.toasts.expenseAdded;
+      if (notifications.onNewExpense) {
+        toastMessage = `${pushStrings.newExpenseNotifTitle}: ${body}`;
+        void showNativeNotification({
+          title: pushStrings.newExpenseNotifTitle,
+          body,
+          page: 'expenses',
+          tag: `new-expense-${newEntry.id}`,
+          onFallbackNavigate: handleNavigate,
+        });
+      }
+      if (budgetAlert) {
+        toastMessage = `${budgetAlert.title}: ${budgetAlert.body}`;
+        void showNativeNotification({
+          title: budgetAlert.title,
+          body: budgetAlert.body,
+          page: 'reports',
+          tag: budgetAlert.tag,
+          onFallbackNavigate: handleNavigate,
+        });
+      }
+      if (notifications.onNewExpense || budgetAlert) {
+        void registerFcmToken();
+      }
+      notify(toastMessage);
+    } else if (perm === 'default' && (notifications.onNewExpense || budgetAlert)) {
+      const queued = notifications.onNewExpense
+        ? {
+            id: newEntry.id,
+            title: pushStrings.newExpenseNotifTitle,
+            body,
+            page: 'expenses' as PageId,
+            tag: `new-expense-${newEntry.id}`,
+          }
+        : {
+            id: newEntry.id,
+            title: budgetAlert!.title,
+            body: budgetAlert!.body,
+            page: 'reports' as PageId,
+            tag: budgetAlert!.tag,
+          };
+      setPendingNotif(queued);
       setForcePromptModal(true);
-      notify(`${pushStrings.newExpenseNotifTitle}: ${body}`);
+      notify(`${queued.title}: ${queued.body}`);
+    } else if (perm === 'denied' && notifications.enabled && budgetAlert) {
+      notify(`${budgetAlert.title}: ${budgetAlert.body}`);
     } else if (perm === 'denied' && notifications.enabled && notifications.onNewExpense) {
       notify(`${pushStrings.newExpenseNotifTitle}: ${body}`);
     } else {
@@ -721,16 +940,16 @@ export default function App() {
         />
       )}
 
-      {/* Notification permission prompt (first open or when adding an expense without permission) */}
+      {/* Notification permission prompt (first open or when adding an entry without permission) */}
       {(forcePromptModal ||
         (!data.settings.notifications.permissionPrompted &&
           getNotificationPermission() === 'default')) && (
         <NotificationPermissionModal
           language={data.settings.language}
           onAllow={() => {
-            const queued = pendingExpenseNotif;
+            const queued = pendingNotif;
             setForcePromptModal(false);
-            setPendingExpenseNotif(null);
+            setPendingNotif(null);
             void (async () => {
               const perm = await requestNotificationPermission();
               handleUpdateSettings((prev) => ({
@@ -748,8 +967,8 @@ export default function App() {
                   void showNativeNotification({
                     title: queued.title,
                     body: queued.body,
-                    page: 'expenses',
-                    tag: `new-expense-${queued.id}`,
+                    page: queued.page,
+                    tag: queued.tag,
                     onFallbackNavigate: handleNavigate,
                   });
                 } else {
@@ -770,7 +989,7 @@ export default function App() {
           }}
           onLater={() => {
             setForcePromptModal(false);
-            setPendingExpenseNotif(null);
+            setPendingNotif(null);
             handleUpdateSettings((prev) => ({
               ...prev,
               notifications: {

@@ -147,6 +147,31 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
         rawNotif.onNewExpense !== undefined
           ? Boolean(rawNotif.onNewExpense)
           : DEFAULT_APP_SETTINGS.notifications.onNewExpense,
+      onNewIncome:
+        rawNotif.onNewIncome !== undefined
+          ? Boolean(rawNotif.onNewIncome)
+          : DEFAULT_APP_SETTINGS.notifications.onNewIncome,
+      onBudgetNear:
+        rawNotif.onBudgetNear !== undefined
+          ? Boolean(rawNotif.onBudgetNear)
+          : DEFAULT_APP_SETTINGS.notifications.onBudgetNear,
+      onBudgetExceeded:
+        rawNotif.onBudgetExceeded !== undefined
+          ? Boolean(rawNotif.onBudgetExceeded)
+          : DEFAULT_APP_SETTINGS.notifications.onBudgetExceeded,
+      onDailyReminder:
+        rawNotif.onDailyReminder !== undefined
+          ? Boolean(rawNotif.onDailyReminder)
+          : DEFAULT_APP_SETTINGS.notifications.onDailyReminder,
+      dailyReminderTime:
+        typeof rawNotif.dailyReminderTime === 'string' &&
+        /^\d{2}:\d{2}$/.test(rawNotif.dailyReminderTime)
+          ? rawNotif.dailyReminderTime
+          : DEFAULT_APP_SETTINGS.notifications.dailyReminderTime,
+      onWeeklySummary:
+        rawNotif.onWeeklySummary !== undefined
+          ? Boolean(rawNotif.onWeeklySummary)
+          : DEFAULT_APP_SETTINGS.notifications.onWeeklySummary,
     },
     security: {
       pinEnabled: Boolean(rawSec.pinEnabled && rawSec.pinHash && rawSec.pinSalt),
