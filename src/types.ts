@@ -7,8 +7,6 @@ export type PageId =
   | 'reality'
   | 'savings'
   | 'challenge'
-  | 'alerts'
-  | 'alert-settings'
   | 'settings';
 
 export type IncomeSource = 'daily' | 'service' | 'project' | 'other';
@@ -221,17 +219,6 @@ export interface MonthlyReflection {
   updatedAt: string;
 }
 
-export interface WhatsAppAlertSettings {
-  phoneNumber: string;
-  dailyEnabled: boolean;
-  weeklyEnabled: boolean;
-  monthlyEnabled: boolean;
-  yearlyEnabled: boolean;
-  challengeEnabled: boolean;
-  ratioEnabled: boolean;
-  variableIncomeEnabled: boolean;
-}
-
 export type AppLanguage = 'ar-ma' | 'ar' | 'fr' | 'en' | 'es';
 export type CurrencyCode = 'MAD' | 'EUR' | 'USD';
 export type ThemeMode = 'light' | 'dark' | 'auto';
@@ -245,19 +232,7 @@ export interface ThemeScheduleSettings {
 export interface NotificationSettings {
   enabled: boolean;
   permissionPrompted?: boolean;
-  onDailyExpenses: boolean;
-  onBudget80: boolean;
-  onGoalReached: boolean;
-  onFridayBackup: boolean;
-  onNewIncome: boolean;
-  onLargeExpense: boolean;
-  largeExpenseThreshold: number;
-  onMonthStart: boolean;
-  reminderTime: string; // HH:MM
-  lastMonthReminderKey?: string; // YYYY-MM
-  lastDailyReminderDate?: string; // YYYY-MM-DD
-  lastBudget80MonthKey?: string; // YYYY-MM
-  lastFridayBackupDate?: string; // YYYY-MM-DD
+  onNewExpense: boolean;
 }
 
 export interface SecuritySettings {
@@ -268,36 +243,13 @@ export interface SecuritySettings {
   biometricCredentialId?: string;
   hideAmounts: boolean;
   autoLockOnLeave: boolean;
+  recoveryPhone?: string;
 }
 
 export interface BackupSettings {
   weeklyAutoBackup: boolean;
   lastBackupAt: string | null;
   lastWeeklySnapshotAt: string | null;
-}
-
-export type WaEventId =
-  | 'challengeComplete'
-  | 'newExpense'
-  | 'newIncome'
-  | 'paymentDue'
-  | 'financialGoal'
-  | 'dailyWeeklySummary';
-
-export interface WaEventSettings {
-  challengeComplete: boolean;
-  newExpense: boolean;
-  newIncome: boolean;
-  paymentDue: boolean;
-  financialGoal: boolean;
-  dailyWeeklySummary: boolean;
-  paymentDueTitle: string;
-  paymentDueAmount: number;
-  paymentDueDate: string; // YYYY-MM-DD
-  financialGoalAmount: number;
-  lastPaymentAlertKey?: string;
-  lastGoalAlertAmount?: number;
-  lastSummaryAlertKey?: string;
 }
 
 export interface AppSettings {
@@ -308,7 +260,6 @@ export interface AppSettings {
   notifications: NotificationSettings;
   security: SecuritySettings;
   backup: BackupSettings;
-  waEvents: WaEventSettings;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -323,38 +274,19 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   notifications: {
     enabled: false,
     permissionPrompted: false,
-    onDailyExpenses: true,
-    onBudget80: true,
-    onGoalReached: true,
-    onFridayBackup: true,
-    onNewIncome: true,
-    onLargeExpense: true,
-    largeExpenseThreshold: 500,
-    onMonthStart: true,
-    reminderTime: '20:00',
+    onNewExpense: true,
   },
   security: {
     pinEnabled: false,
     biometricEnabled: false,
     hideAmounts: false,
     autoLockOnLeave: true,
+    recoveryPhone: '',
   },
   backup: {
     weeklyAutoBackup: false,
     lastBackupAt: null,
     lastWeeklySnapshotAt: null,
-  },
-  waEvents: {
-    challengeComplete: true,
-    newExpense: false,
-    newIncome: false,
-    paymentDue: false,
-    financialGoal: false,
-    dailyWeeklySummary: false,
-    paymentDueTitle: '',
-    paymentDueAmount: 0,
-    paymentDueDate: '',
-    financialGoalAmount: 0,
   },
 };
 
@@ -365,22 +297,10 @@ export interface AppData {
   transfers: WalletTransfer[];
   challenges: SavingsChallenge[];
   reflections: Record<string, MonthlyReflection>;
-  whatsapp: WhatsAppAlertSettings;
   splitRatios: SplitRatios;
   activeChallengeId: string | null;
   settings: AppSettings;
 }
-
-export const DEFAULT_WHATSAPP_SETTINGS: WhatsAppAlertSettings = {
-  phoneNumber: '',
-  dailyEnabled: true,
-  weeklyEnabled: true,
-  monthlyEnabled: true,
-  yearlyEnabled: true,
-  challengeEnabled: true,
-  ratioEnabled: true,
-  variableIncomeEnabled: true,
-};
 
 export const EMPTY_APP_DATA: AppData = {
   incomes: [],
@@ -389,7 +309,6 @@ export const EMPTY_APP_DATA: AppData = {
   transfers: [],
   challenges: [],
   reflections: {},
-  whatsapp: DEFAULT_WHATSAPP_SETTINGS,
   splitRatios: { ...DEFAULT_SPLIT_RATIOS },
   activeChallengeId: null,
   settings: {
@@ -398,6 +317,5 @@ export const EMPTY_APP_DATA: AppData = {
     notifications: { ...DEFAULT_APP_SETTINGS.notifications },
     security: { ...DEFAULT_APP_SETTINGS.security },
     backup: { ...DEFAULT_APP_SETTINGS.backup },
-    waEvents: { ...DEFAULT_APP_SETTINGS.waEvents },
   },
 };

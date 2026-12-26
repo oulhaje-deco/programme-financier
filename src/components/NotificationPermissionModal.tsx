@@ -51,15 +51,6 @@ export const NotificationPermissionModal: React.FC<NotificationPermissionModalPr
 
         <p className="text-sm text-[#5C6B64] leading-relaxed">{s.promptDesc}</p>
 
-        <ul className="space-y-2 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/45 p-3.5 text-xs font-semibold text-[#0F3D2E]">
-          {s.promptBullets.map((item, idx) => (
-            <li key={idx} className="flex items-start gap-2">
-              <span className="text-[#C9A86A] shrink-0">•</span>
-              <span className="leading-relaxed">{item}</span>
-            </li>
-          ))}
-        </ul>
-
         <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
           <button
             type="button"

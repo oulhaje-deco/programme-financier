@@ -13,8 +13,9 @@ import {
   Globe,
   Info,
   Lock,
-  MessageCircle,
   Moon,
+  Phone,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -22,21 +23,25 @@ import {
   Upload,
 } from 'lucide-react';
 import { AppData, AppSettings, CurrencyCode, PageId } from '../types';
-import { normalizeWaPhone } from '../utils/waLinks';
 import {
   APP_VERSION,
   TRANSLATIONS,
   getLanguageDir,
 } from '../utils/i18n';
 import { LanguageMenuButton } from './LanguageMenuButton';
-import { getPageStrings } from '../utils/locales';
 import {
   PUSH_STRINGS,
   getNotificationPermission,
   requestNotificationPermission,
+  sanitizePhoneDigits,
   showNativeNotification,
 } from '../utils/pushNotifications';
-import { getSavedFcmToken, registerFcmToken } from '../utils/fcm';
+import {
+  type FcmDiagnosticStatus,
+  getFcmDiagnosticStatus,
+  getSavedFcmToken,
+  registerFcmToken,
+} from '../utils/fcm';
 import {
   enrollBiometric,
   generateSalt,
@@ -49,8 +54,6 @@ import { exportBackupJson, parseBackupJson } from '../utils/storage';
 interface SettingsPageProps {
   data: AppData;
   onUpdateSettings: (updater: (prev: AppSettings) => AppSettings) => void;
-  onUpdateWhatsAppNumber: (phoneNumber: string) => void;
-  onOpenAlertSettings: () => void;
   onImportData: (imported: AppData) => void;
   onResetAllData: () => void;
   onBack: () => void;
@@ -84,8 +87,6 @@ function formatDateTime(iso: string, lang: string): string {
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   data,
   onUpdateSettings,
-  onUpdateWhatsAppNumber,
-  onOpenAlertSettings,
   onImportData,
   onResetAllData,
   onBack,
@@ -94,11 +95,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onNotify,
 }) => {
   const { settings } = data;
-  const [waNumberInput, setWaNumberInput] = useState(data.whatsapp.phoneNumber);
+  const [recoveryPhoneInput, setRecoveryPhoneInput] = useState(
+    settings.security.recoveryPhone || '',
+  );
   const t = TRANSLATIONS[settings.language];
   const s = t.settings;
   const push = PUSH_STRINGS[settings.language] ?? PUSH_STRINGS['ar-ma'];
-  const settingsExtra = getPageStrings(settings.language).settingsExtra;
   const isRtl = getLanguageDir(settings.language) === 'rtl';
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
@@ -113,21 +115,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [pinStep2, setPinStep2] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [thresholdInput, setThresholdInput] = useState(
-    String(settings.notifications.largeExpenseThreshold),
-  );
+  const [fcmStatus, setFcmStatus] = useState<FcmDiagnosticStatus | null>(null);
+  const [fcmError, setFcmError] = useState<string | null>(null);
+  const [fcmChecking, setFcmChecking] = useState(false);
+
+  const refreshFcmDiagnostics = async () => {
+    const status = await getFcmDiagnosticStatus();
+    setFcmStatus(status);
+    setNotifPermission(status.permission);
+  };
 
   useEffect(() => {
     void isBiometricSupported().then(setBiometricAvailable);
+    void refreshFcmDiagnostics();
   }, []);
 
   useEffect(() => {
-    setWaNumberInput(data.whatsapp.phoneNumber);
-  }, [data.whatsapp.phoneNumber]);
-
-  useEffect(() => {
-    setThresholdInput(String(settings.notifications.largeExpenseThreshold));
-  }, [settings.notifications.largeExpenseThreshold]);
+    setRecoveryPhoneInput(settings.security.recoveryPhone || '');
+  }, [settings.security.recoveryPhone]);
 
   const handleToggleNotificationsMaster = async () => {
     const nextEnabled = !settings.notifications.enabled;
@@ -138,16 +143,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         ...prev,
         notifications: {
           ...prev.notifications,
-          enabled: perm !== 'denied',
+          enabled: perm === 'granted',
           permissionPrompted: true,
         },
       }));
       if (perm === 'granted') {
-        void registerFcmToken();
+        const res = await registerFcmToken();
+        setFcmError(res.token ? null : res.errorMessage ?? null);
+        await refreshFcmDiagnostics();
         onNotify(push.promptGrantedToast);
       } else if (perm === 'denied') {
+        await refreshFcmDiagnostics();
         onNotify(push.promptBlockedToast);
       } else {
+        await refreshFcmDiagnostics();
         onNotify(push.promptUnsupportedToast);
       }
       return;
@@ -158,6 +167,44 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }));
   };
 
+  const handleRefreshFcm = async () => {
+    setFcmChecking(true);
+    setFcmError(null);
+    try {
+      let perm = getNotificationPermission();
+      if (perm === 'default') {
+        perm = await requestNotificationPermission();
+        setNotifPermission(perm);
+      }
+      if (perm === 'granted') {
+        onUpdateSettings((prev) => ({
+          ...prev,
+          notifications: { ...prev.notifications, enabled: true, permissionPrompted: true },
+        }));
+        const res = await registerFcmToken();
+        await refreshFcmDiagnostics();
+        if (res.token) {
+          onNotify(push.fcmRefreshedToast);
+        } else {
+          setFcmError(res.errorMessage ?? null);
+          onNotify(
+            res.reason === 'sw-missing'
+              ? push.tokenSwMissingToast
+              : push.tokenErrorToast,
+          );
+        }
+      } else if (perm === 'denied') {
+        await refreshFcmDiagnostics();
+        onNotify(push.promptBlockedToast);
+      } else {
+        await refreshFcmDiagnostics();
+        onNotify(push.promptUnsupportedToast);
+      }
+    } finally {
+      setFcmChecking(false);
+    }
+  };
+
   const handleTestNotification = async () => {
     let perm = getNotificationPermission();
     if (perm === 'default') {
@@ -165,15 +212,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setNotifPermission(perm);
     }
     if (perm === 'denied') {
+      await refreshFcmDiagnostics();
       onNotify(push.promptBlockedToast);
       return;
     }
     if (perm === 'granted') {
-      void registerFcmToken();
       onUpdateSettings((prev) => ({
         ...prev,
         notifications: { ...prev.notifications, enabled: true, permissionPrompted: true },
       }));
+      const res = await registerFcmToken();
+      setFcmError(res.token ? null : res.errorMessage ?? null);
+      await refreshFcmDiagnostics();
       const ok = await showNativeNotification({
         title: push.testTitle,
         body: push.testBody,
@@ -184,6 +234,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       onNotify(ok ? push.testSentToast : push.testBody);
       return;
     }
+    await refreshFcmDiagnostics();
     onNotify(push.promptUnsupportedToast);
   };
 
@@ -194,10 +245,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       setNotifPermission(perm);
     }
     if (perm === 'denied') {
+      await refreshFcmDiagnostics();
       onNotify(push.promptBlockedToast);
       return;
     }
     if (perm !== 'granted') {
+      await refreshFcmDiagnostics();
       onNotify(push.promptUnsupportedToast);
       return;
     }
@@ -206,15 +259,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       notifications: { ...prev.notifications, enabled: true, permissionPrompted: true },
     }));
     const res = await registerFcmToken();
+    await refreshFcmDiagnostics();
     const token = res.token ?? getSavedFcmToken();
     if (!token) {
+      setFcmError(res.errorMessage ?? null);
       if (res.reason === 'sw-missing') {
         onNotify(push.tokenSwMissingToast);
       } else {
-        onNotify(push.tokenErrorToast);
+        onNotify(
+          res.errorMessage
+            ? `${push.tokenErrorToast} (${res.errorMessage})`
+            : push.tokenErrorToast,
+        );
       }
       return;
     }
+    setFcmError(null);
     try {
       await navigator.clipboard.writeText(token);
       onNotify(push.tokenCopiedToast);
@@ -409,77 +469,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         />
       </section>
 
-      {/* WhatsApp Number (wa.me format: 2126XXXXXXXX) + Link to Alert Settings */}
-      <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b gold-divider">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0F3D2E] text-[#C9A86A] flex items-center justify-center shrink-0">
-              <MessageCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
-                {settingsExtra.waPhoneTitle}
-              </h2>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                {settingsExtra.waPhoneDescPre}{' '}
-                <span dir="ltr" className="font-semibold">2126XXXXXXXX</span>{' '}
-                {settingsExtra.waPhoneDescPost}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenAlertSettings}
-            className="min-h-[38px] px-3.5 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#EFE2C6]/65 transition-colors self-start sm:self-auto whitespace-nowrap"
-          >
-            <BellRing className="w-4 h-4 text-[#9E7B3B]" />
-            <span>{settingsExtra.alertSettingsBtn}</span>
-          </button>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const trimmed = waNumberInput.trim();
-            const normalized = trimmed ? normalizeWaPhone(trimmed) : '';
-            onUpdateWhatsAppNumber(normalized);
-            setWaNumberInput(normalized);
-            onNotify(
-              normalized
-                ? `${settingsExtra.waPhoneSaved} (${normalized})`
-                : settingsExtra.waPhoneCleared,
-            );
-          }}
-          className="flex flex-col sm:flex-row gap-2.5"
-        >
-          <input
-            type="tel"
-            dir="ltr"
-            value={waNumberInput}
-            onChange={(e) => setWaNumberInput(e.target.value)}
-            placeholder="2126XXXXXXXX"
-            aria-label={settingsExtra.waPhoneTitle}
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-bold text-right tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40"
-          />
-          <button
-            type="submit"
-            className="min-h-[44px] px-5 rounded-xl gold-button text-sm whitespace-nowrap shrink-0"
-          >
-            {t.save}
-          </button>
-        </form>
-
-        {waNumberInput.trim() && (
-          <p className="text-[11px] text-[#5C6B64] tabular-nums">
-            {settingsExtra.waLinkUsed}{' '}
-            <span className="font-semibold text-[#0F3D2E]" dir="ltr">
-              https://wa.me/{normalizeWaPhone(waNumberInput)}
-            </span>
-          </p>
-        )}
-      </section>
-
-      {/* 2. Notifications */}
+      {/* 2. Notifications (New expenses push notification only) */}
       <section className="gold-card rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex items-start justify-between gap-3 pb-3 border-b gold-divider">
           <div className="flex items-start gap-3">
@@ -490,7 +480,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <h2 className="font-display text-lg font-bold text-[#0F3D2E]">
                 {s.notificationsTitle}
               </h2>
-              <p className="text-xs text-[#5C6B64] mt-0.5">{s.notificationsSubtitle}</p>
+              <p className="text-xs text-[#5C6B64] mt-0.5">
+                {push.notificationsSubtitleSimple}
+              </p>
             </div>
           </div>
           {renderSwitch(
@@ -508,165 +500,86 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         <div className={`space-y-3 ${settings.notifications.enabled ? '' : 'opacity-55'}`}>
           <div className="flex items-center justify-between gap-3 py-1">
-            <span className="text-sm font-medium text-[#0F3D2E]">{push.dailyExpensesLabel}</span>
-            {renderSwitch(
-              settings.notifications.onDailyExpenses,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onDailyExpenses: !prev.notifications.onDailyExpenses,
-                  },
-                })),
-              push.dailyExpensesLabel,
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <span className="text-sm font-medium text-[#0F3D2E]">{push.budget80Label}</span>
-            {renderSwitch(
-              settings.notifications.onBudget80,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onBudget80: !prev.notifications.onBudget80,
-                  },
-                })),
-              push.budget80Label,
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <span className="text-sm font-medium text-[#0F3D2E]">{push.goalReachedLabel}</span>
-            {renderSwitch(
-              settings.notifications.onGoalReached,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onGoalReached: !prev.notifications.onGoalReached,
-                  },
-                })),
-              push.goalReachedLabel,
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <span className="text-sm font-medium text-[#0F3D2E]">{push.fridayBackupLabel}</span>
-            {renderSwitch(
-              settings.notifications.onFridayBackup,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onFridayBackup: !prev.notifications.onFridayBackup,
-                  },
-                })),
-              push.fridayBackupLabel,
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <span className="text-sm font-medium text-[#0F3D2E]">{s.notifyNewIncome}</span>
-            {renderSwitch(
-              settings.notifications.onNewIncome,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onNewIncome: !prev.notifications.onNewIncome,
-                  },
-                })),
-              s.notifyNewIncome,
-            )}
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <div className="space-y-1">
+            <div className="min-w-0">
               <span className="block text-sm font-medium text-[#0F3D2E]">
-                {s.notifyLargeExpense}
+                {push.newExpenseToggleLabel}
               </span>
-              <label className="inline-flex items-center gap-2 text-xs text-[#5C6B64]">
-                <span>{s.largeExpenseThreshold}:</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="1"
-                  value={thresholdInput}
-                  onChange={(e) => {
-                    setThresholdInput(e.target.value);
-                    const val = Number(e.target.value);
-                    if (Number.isFinite(val) && val > 0) {
-                      onUpdateSettings((prev) => ({
-                        ...prev,
-                        notifications: {
-                          ...prev.notifications,
-                          largeExpenseThreshold: val,
-                        },
-                      }));
-                    }
-                  }}
-                  className="w-24 min-h-[34px] px-2.5 rounded-lg bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-bold text-xs tabular-nums"
-                />
-              </label>
+              <p className="text-xs text-[#5C6B64] mt-0.5">
+                {push.newExpenseToggleDesc}
+              </p>
             </div>
             {renderSwitch(
-              settings.notifications.onLargeExpense,
+              settings.notifications.onNewExpense,
               () =>
                 onUpdateSettings((prev) => ({
                   ...prev,
                   notifications: {
                     ...prev.notifications,
-                    onLargeExpense: !prev.notifications.onLargeExpense,
+                    onNewExpense: !prev.notifications.onNewExpense,
                   },
                 })),
-              s.notifyLargeExpense,
+              push.newExpenseToggleLabel,
             )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <span className="text-sm font-medium text-[#0F3D2E]">{s.notifyMonthStart}</span>
-            {renderSwitch(
-              settings.notifications.onMonthStart,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onMonthStart: !prev.notifications.onMonthStart,
-                  },
-                })),
-              s.notifyMonthStart,
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <span className="inline-flex items-center gap-2 text-sm font-medium text-[#0F3D2E]">
-              <Clock className="w-4 h-4 text-[#9E7B3B]" />
-              <span>{push.dailyTimeHint}</span>
-            </span>
-            <input
-              type="time"
-              value={settings.notifications.reminderTime}
-              onChange={(e) =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    reminderTime: e.target.value || '20:00',
-                  },
-                }))
-              }
-              className="min-h-[38px] px-3 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-semibold text-sm tabular-nums"
-            />
           </div>
         </div>
+
+        {/* Live Firebase Cloud Messaging status */}
+        {fcmStatus && (
+          <div className="rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/45 p-3.5 space-y-2 text-xs">
+            <p className="font-bold text-[#0F3D2E]">{push.fcmStatusTitle}</p>
+            <div className="divide-y gold-divider">
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[#5C6B64]">{push.fcmPermLabel}</span>
+                <strong
+                  className={
+                    fcmStatus.permission === 'granted'
+                      ? 'text-[#0F3D2E]'
+                      : fcmStatus.permission === 'denied'
+                      ? 'text-[#B42318]'
+                      : 'text-[#9E7B3B]'
+                  }
+                >
+                  {fcmStatus.permission === 'granted'
+                    ? push.fcmPermGranted
+                    : fcmStatus.permission === 'denied'
+                    ? push.fcmPermDenied
+                    : fcmStatus.permission === 'default'
+                    ? push.fcmPermDefault
+                    : push.fcmPermUnsupported}
+                </strong>
+              </div>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[#5C6B64]">{push.fcmSwLabel}</span>
+                <strong
+                  className={fcmStatus.swActive ? 'text-[#0F3D2E]' : 'text-[#9E7B3B]'}
+                >
+                  {fcmStatus.swActive ? push.fcmSwActive : push.fcmSwMissing}
+                </strong>
+              </div>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[#5C6B64]">{push.fcmTokenLabel}</span>
+                <strong
+                  className={fcmStatus.token ? 'text-[#0F3D2E]' : 'text-[#9E7B3B]'}
+                >
+                  {fcmStatus.token ? push.fcmTokenReady : push.fcmTokenMissing}
+                </strong>
+              </div>
+            </div>
+            {fcmStatus.isEmbedded && (
+              <p className="text-[11px] text-[#5C6B64] pt-1 leading-relaxed">
+                {push.fcmIframeHint}
+              </p>
+            )}
+            {fcmError && (
+              <p
+                dir="ltr"
+                className="text-[11px] font-semibold text-[#B42318] bg-[#FDF4F2] border border-[#B42318]/25 rounded-lg px-2.5 py-1.5 break-all"
+              >
+                {fcmError}
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="pt-2 border-t gold-divider flex flex-wrap items-center gap-2.5">
           <button
@@ -676,6 +589,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           >
             <BellRing className="w-4 h-4" />
             <span>{push.testBtn}</span>
+          </button>
+          <button
+            type="button"
+            disabled={fcmChecking}
+            onClick={() => void handleRefreshFcm()}
+            className="min-h-[42px] px-4 rounded-xl border border-[#C9A86A] bg-[#FFFDF9] text-[#0F3D2E] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#EFE2C6]/65 transition-colors whitespace-nowrap disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 text-[#9E7B3B] ${fcmChecking ? 'animate-spin' : ''}`} />
+            <span>{push.fcmRefreshBtn}</span>
           </button>
           <button
             type="button"
@@ -877,6 +799,62 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               })),
             s.autoLockLabel,
           )}
+        </div>
+
+        {/* Recovery Phone (for PIN change verification only) */}
+        <div className="pt-3 border-t gold-divider space-y-2.5">
+          <div>
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F3D2E]">
+              <Phone className="w-4 h-4 text-[#9E7B3B] shrink-0" />
+              <span>{push.recoveryPhoneTitle}</span>
+            </span>
+            <p className="text-xs text-[#5C6B64] mt-0.5">
+              {push.recoveryPhoneDesc}
+            </p>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const sanitized = sanitizePhoneDigits(recoveryPhoneInput);
+              onUpdateSettings((prev) => ({
+                ...prev,
+                security: {
+                  ...prev.security,
+                  recoveryPhone: sanitized,
+                },
+              }));
+              setRecoveryPhoneInput(sanitized);
+              onNotify(
+                sanitized
+                  ? `${push.recoveryPhoneSaved} (${sanitized})`
+                  : push.recoveryPhoneCleared,
+              );
+            }}
+            className="flex flex-col sm:flex-row gap-2.5"
+          >
+            <input
+              type="tel"
+              dir="ltr"
+              value={recoveryPhoneInput}
+              onChange={(e) => setRecoveryPhoneInput(e.target.value)}
+              placeholder={push.recoveryPhonePlaceholder}
+              aria-label={push.recoveryPhoneTitle}
+              className={`flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#F9F4EB] border border-[#C9A86A]/70 text-[#0F3D2E] text-sm font-bold tabular-nums focus:outline-none focus:border-[#0F3D2E] focus:ring-2 focus:ring-[#C9A86A]/40 ${
+                isRtl ? 'text-right' : 'text-left'
+              }`}
+            />
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 rounded-xl gold-button text-sm whitespace-nowrap shrink-0"
+            >
+              {t.save}
+            </button>
+          </form>
+
+          <p className="text-[11px] text-[#5C6B64] leading-relaxed">
+            {push.recoveryPhoneHint}
+          </p>
         </div>
       </section>
 

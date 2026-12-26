@@ -1,8 +1,6 @@
 import React from 'react';
 import {
   BarChart3,
-  Bell,
-  BellRing,
   Eye,
   EyeOff,
   Landmark,
@@ -64,8 +62,6 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
     { id: 'reports', label: t.sidebar.reports, subtitle: t.sidebar.reportsSub, icon: BarChart3 },
     { id: 'reality', label: t.sidebar.reality, subtitle: t.sidebar.realitySub, icon: Scale },
     { id: 'savings', label: t.sidebar.savings, subtitle: t.sidebar.savingsSub, icon: PiggyBank },
-    { id: 'alerts', label: t.sidebar.alerts, subtitle: t.sidebar.alertsSub, icon: Bell },
-    { id: 'alert-settings', label: t.sidebar.alertSettings, subtitle: t.sidebar.alertSettingsSub, icon: BellRing },
     { id: 'settings', label: t.sidebar.settings, subtitle: t.sidebar.settingsSub, icon: Settings },
   ];
 
@@ -186,18 +182,6 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             ) : (
               <Moon className="w-3.5 h-3.5 shrink-0" />
             )}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('alerts')}
-            aria-label={t.navAlertsBtn}
-            className={`min-h-[34px] px-2 rounded-lg flex items-center gap-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              activePage === 'alerts'
-                ? 'bg-[#C9A86A] text-[#0F3D2E]'
-                : 'border border-[#C9A86A]/65 text-[#F5ECDA] hover:bg-[#17523E]'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5 shrink-0" />
           </button>
           <button
             type="button"

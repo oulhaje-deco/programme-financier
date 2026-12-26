@@ -7,7 +7,6 @@ import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_SPLIT_RATIOS,
   DEFAULT_WALLETS,
-  DEFAULT_WHATSAPP_SETTINGS,
   EMPTY_APP_DATA,
   SplitRatios,
   ThemeMode,
@@ -119,9 +118,10 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
 
   const rawSchedule = raw.themeSchedule ?? ({} as Partial<AppSettings['themeSchedule']>);
   const rawNotif = raw.notifications ?? ({} as Partial<AppSettings['notifications']>);
-  const threshold = Number(rawNotif.largeExpenseThreshold);
   const rawSec = raw.security ?? ({} as Partial<AppSettings['security']>);
   const rawBackup = raw.backup ?? ({} as Partial<AppSettings['backup']>);
+  const savedRecoveryPhone =
+    typeof rawSec.recoveryPhone === 'string' ? rawSec.recoveryPhone.trim() : '';
 
   return {
     language,
@@ -143,58 +143,10 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
     notifications: {
       enabled: Boolean(rawNotif.enabled),
       permissionPrompted: Boolean(rawNotif.permissionPrompted),
-      onDailyExpenses:
-        rawNotif.onDailyExpenses !== undefined
-          ? Boolean(rawNotif.onDailyExpenses)
-          : DEFAULT_APP_SETTINGS.notifications.onDailyExpenses,
-      onBudget80:
-        rawNotif.onBudget80 !== undefined
-          ? Boolean(rawNotif.onBudget80)
-          : DEFAULT_APP_SETTINGS.notifications.onBudget80,
-      onGoalReached:
-        rawNotif.onGoalReached !== undefined
-          ? Boolean(rawNotif.onGoalReached)
-          : DEFAULT_APP_SETTINGS.notifications.onGoalReached,
-      onFridayBackup:
-        rawNotif.onFridayBackup !== undefined
-          ? Boolean(rawNotif.onFridayBackup)
-          : DEFAULT_APP_SETTINGS.notifications.onFridayBackup,
-      onNewIncome:
-        rawNotif.onNewIncome !== undefined
-          ? Boolean(rawNotif.onNewIncome)
-          : DEFAULT_APP_SETTINGS.notifications.onNewIncome,
-      onLargeExpense:
-        rawNotif.onLargeExpense !== undefined
-          ? Boolean(rawNotif.onLargeExpense)
-          : DEFAULT_APP_SETTINGS.notifications.onLargeExpense,
-      largeExpenseThreshold:
-        Number.isFinite(threshold) && threshold > 0
-          ? threshold
-          : DEFAULT_APP_SETTINGS.notifications.largeExpenseThreshold,
-      onMonthStart:
-        rawNotif.onMonthStart !== undefined
-          ? Boolean(rawNotif.onMonthStart)
-          : DEFAULT_APP_SETTINGS.notifications.onMonthStart,
-      reminderTime:
-        typeof rawNotif.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(rawNotif.reminderTime)
-          ? rawNotif.reminderTime
-          : DEFAULT_APP_SETTINGS.notifications.reminderTime,
-      lastMonthReminderKey:
-        typeof rawNotif.lastMonthReminderKey === 'string'
-          ? rawNotif.lastMonthReminderKey
-          : undefined,
-      lastDailyReminderDate:
-        typeof rawNotif.lastDailyReminderDate === 'string'
-          ? rawNotif.lastDailyReminderDate
-          : undefined,
-      lastBudget80MonthKey:
-        typeof rawNotif.lastBudget80MonthKey === 'string'
-          ? rawNotif.lastBudget80MonthKey
-          : undefined,
-      lastFridayBackupDate:
-        typeof rawNotif.lastFridayBackupDate === 'string'
-          ? rawNotif.lastFridayBackupDate
-          : undefined,
+      onNewExpense:
+        rawNotif.onNewExpense !== undefined
+          ? Boolean(rawNotif.onNewExpense)
+          : DEFAULT_APP_SETTINGS.notifications.onNewExpense,
     },
     security: {
       pinEnabled: Boolean(rawSec.pinEnabled && rawSec.pinHash && rawSec.pinSalt),
@@ -210,6 +162,7 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
         rawSec.autoLockOnLeave !== undefined
           ? Boolean(rawSec.autoLockOnLeave)
           : DEFAULT_APP_SETTINGS.security.autoLockOnLeave,
+      recoveryPhone: savedRecoveryPhone,
     },
     backup: {
       weeklyAutoBackup: Boolean(rawBackup.weeklyAutoBackup),
@@ -220,39 +173,6 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
           ? rawBackup.lastWeeklySnapshotAt
           : null,
     },
-    waEvents: (() => {
-      const rawWa = raw.waEvents ?? ({} as Partial<AppSettings['waEvents']>);
-      const goalNum = Number(rawWa.financialGoalAmount);
-      const dueAmt = Number(rawWa.paymentDueAmount);
-      const lastGoal = Number(rawWa.lastGoalAlertAmount);
-      return {
-        challengeComplete:
-          rawWa.challengeComplete !== undefined
-            ? Boolean(rawWa.challengeComplete)
-            : DEFAULT_APP_SETTINGS.waEvents.challengeComplete,
-        newExpense: Boolean(rawWa.newExpense),
-        newIncome: Boolean(rawWa.newIncome),
-        paymentDue: Boolean(rawWa.paymentDue),
-        financialGoal: Boolean(rawWa.financialGoal),
-        dailyWeeklySummary: Boolean(rawWa.dailyWeeklySummary),
-        paymentDueTitle:
-          typeof rawWa.paymentDueTitle === 'string' ? rawWa.paymentDueTitle : '',
-        paymentDueAmount: Number.isFinite(dueAmt) && dueAmt >= 0 ? dueAmt : 0,
-        paymentDueDate:
-          typeof rawWa.paymentDueDate === 'string' ? rawWa.paymentDueDate : '',
-        financialGoalAmount: Number.isFinite(goalNum) && goalNum >= 0 ? goalNum : 0,
-        lastPaymentAlertKey:
-          typeof rawWa.lastPaymentAlertKey === 'string'
-            ? rawWa.lastPaymentAlertKey
-            : undefined,
-        lastGoalAlertAmount:
-          Number.isFinite(lastGoal) && lastGoal > 0 ? lastGoal : undefined,
-        lastSummaryAlertKey:
-          typeof rawWa.lastSummaryAlertKey === 'string'
-            ? rawWa.lastSummaryAlertKey
-            : undefined,
-      };
-    })(),
   };
 }
 
@@ -288,10 +208,6 @@ export function loadAppData(): AppData {
         parsed.reflections && typeof parsed.reflections === 'object'
           ? parsed.reflections
           : {},
-      whatsapp: {
-        ...DEFAULT_WHATSAPP_SETTINGS,
-        ...(parsed.whatsapp ?? {}),
-      },
       splitRatios: normalizeSplitRatios(parsed.splitRatios),
       activeChallengeId: parsed.activeChallengeId ?? null,
       settings: normalizeSettings(parsed.settings),
@@ -339,10 +255,6 @@ export function parseBackupJson(rawText: string): AppData | null {
         parsed.reflections && typeof parsed.reflections === 'object'
           ? parsed.reflections
           : {},
-      whatsapp: {
-        ...DEFAULT_WHATSAPP_SETTINGS,
-        ...(parsed.whatsapp ?? {}),
-      },
       splitRatios: normalizeSplitRatios(parsed.splitRatios),
       activeChallengeId: parsed.activeChallengeId ?? null,
       settings: normalizeSettings(parsed.settings),
@@ -518,7 +430,6 @@ export function createSampleFreelanceData(): AppData {
         updatedAt: new Date().toISOString(),
       },
     },
-    whatsapp: DEFAULT_WHATSAPP_SETTINGS,
     splitRatios: { ...DEFAULT_SPLIT_RATIOS },
     activeChallengeId: 'ch-15000',
     settings: normalizeSettings(DEFAULT_APP_SETTINGS),

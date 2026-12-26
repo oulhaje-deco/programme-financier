@@ -9,40 +9,23 @@ import {
   PageId,
   SavingsChallenge,
   SplitRatios,
-  WaEventId,
   WalletAccount,
   WalletTransfer,
-  WhatsAppAlertSettings,
 } from './types';
 import {
   addDaysToISO,
-  calculateWalletBalances,
-  formatDateDisplay,
   formatMoney,
   generateChallengeSquares,
   getCurrentMonthKey,
   getTodayISO,
-  isInCurrentWeek,
-  round2,
   setDisplayPrefs,
-  sumExpenses,
-  sumIncome,
 } from './utils/finance';
-import { TRANSLATIONS, getLanguageDir } from './utils/i18n';
+import { getLanguageDir } from './utils/i18n';
 import {
   getLocalizedCategory,
-  getLocalizedIncomeSource,
   getPageStrings,
-  getWalletDisplayName,
 } from './utils/locales';
 import { getSystemPrefersDark, resolveIsDarkTheme } from './utils/theme';
-import {
-  WaEventMessageContext,
-  buildWaEventMessage,
-  buildWaMeUrl,
-  normalizeWaPhone,
-  openWaMeLink,
-} from './utils/waLinks';
 import {
   createSampleFreelanceData,
   loadAppData,
@@ -59,8 +42,6 @@ import { ReportsPage } from './components/ReportsPage';
 import { RealityPage } from './components/RealityPage';
 import { SavingsPage } from './components/SavingsPage';
 import { ChallengeGridPage } from './components/ChallengeGridPage';
-import { WhatsAppAlertsPage } from './components/WhatsAppAlertsPage';
-import { AlertSettingsPage } from './components/AlertSettingsPage';
 import { SettingsPage } from './components/SettingsPage';
 import { PinLockScreen } from './components/PinLockScreen';
 import { NotificationPermissionModal } from './components/NotificationPermissionModal';
@@ -91,11 +72,6 @@ export default function App() {
   const [selectedMonth, setSelectedMonth] = useState<string>(() => getCurrentMonthKey());
   const [openRatioEditorOnSplit, setOpenRatioEditorOnSplit] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [pendingWaLink, setPendingWaLink] = useState<{
-    title: string;
-    message: string;
-    url: string;
-  } | null>(null);
   const [isLocked, setIsLocked] = useState<boolean>(() => {
     const initial = loadAppData();
     return Boolean(initial.settings.security.pinEnabled);
@@ -104,6 +80,12 @@ export default function App() {
     getSystemPrefersDark(),
   );
   const [themeNowTick, setThemeNowTick] = useState<number>(() => Date.now());
+  const [forcePromptModal, setForcePromptModal] = useState(false);
+  const [pendingExpenseNotif, setPendingExpenseNotif] = useState<{
+    id: string;
+    title: string;
+    body: string;
+  } | null>(null);
 
   // Synchronously apply display preferences so formatMoney works globally on every page
   setDisplayPrefs({
@@ -191,7 +173,7 @@ export default function App() {
     initFirebaseAnalytics();
   }, []);
 
-  // Register FCM token & subscribe to foreground FCM messages when notifications are enabled
+  // Register FCM token & listen for foreground push notifications when enabled
   useEffect(() => {
     if (!data.settings.notifications.enabled) return;
     if (getNotificationPermission() !== 'granted') return;
@@ -248,166 +230,6 @@ export default function App() {
     }
   }, []);
 
-  const pushBrowserNotification = useCallback(
-    (body: string, options?: { title?: string; page?: PageId; tag?: string }) => {
-      if (!data.settings.notifications.enabled) return;
-      void showNativeNotification({
-        title: options?.title ?? TRANSLATIONS[data.settings.language].appName,
-        body,
-        page: options?.page ?? 'income',
-        tag: options?.tag,
-        onFallbackNavigate: handleNavigate,
-      });
-    },
-    [data.settings.notifications.enabled, data.settings.language, handleNavigate],
-  );
-
-  // Month-start split reminder
-  useEffect(() => {
-    const { notifications, language } = data.settings;
-    if (!notifications.enabled || !notifications.onMonthStart) return;
-    const today = getTodayISO();
-    const dayOfMonth = Number(today.slice(8, 10));
-    const monthKey = today.slice(0, 7);
-    if (dayOfMonth <= 3 && notifications.lastMonthReminderKey !== monthKey) {
-      const msg = TRANSLATIONS[language].settings.monthReminderAlert;
-      notify(msg);
-      pushBrowserNotification(msg, { page: 'split', tag: `month-start-${monthKey}` });
-      setData((prev) => ({
-        ...prev,
-        settings: {
-          ...prev.settings,
-          notifications: {
-            ...prev.settings.notifications,
-            lastMonthReminderKey: monthKey,
-          },
-        },
-      }));
-    }
-  }, [data.settings, notify, pushBrowserNotification]);
-
-  // Daily 20:00 (customizable) expenses reminder + Friday backup reminder
-  useEffect(() => {
-    const checkScheduledNotifications = () => {
-      const { notifications } = data.settings;
-      if (!notifications.enabled) return;
-
-      const now = new Date();
-      const today = getTodayISO();
-      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const targetTime = notifications.reminderTime || '20:00';
-
-      // Daily reminder at reminderTime -> opens Expenses page
-      if (
-        notifications.onDailyExpenses &&
-        hhmm >= targetTime &&
-        notifications.lastDailyReminderDate !== today
-      ) {
-        notify(pushStrings.dailyExpensesTitle);
-        pushBrowserNotification(pushStrings.dailyExpensesBody, {
-          title: pushStrings.dailyExpensesTitle,
-          page: 'expenses',
-          tag: `daily-expenses-${today}`,
-        });
-        setData((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            notifications: {
-              ...prev.settings.notifications,
-              lastDailyReminderDate: today,
-            },
-          },
-        }));
-      }
-
-      // Every Friday (day 5) -> opens Settings page for backup
-      if (
-        notifications.onFridayBackup &&
-        now.getDay() === 5 &&
-        notifications.lastFridayBackupDate !== today
-      ) {
-        notify(pushStrings.fridayBackupTitle);
-        pushBrowserNotification(pushStrings.fridayBackupBody, {
-          title: pushStrings.fridayBackupTitle,
-          page: 'settings',
-          tag: `friday-backup-${today}`,
-        });
-        setData((prev) => ({
-          ...prev,
-          settings: {
-            ...prev.settings,
-            notifications: {
-              ...prev.settings.notifications,
-              lastFridayBackupDate: today,
-            },
-          },
-        }));
-      }
-    };
-
-    checkScheduledNotifications();
-    const timer = window.setInterval(checkScheduledNotifications, 30_000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') checkScheduledNotifications();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [
-    data.settings,
-    notify,
-    pushBrowserNotification,
-    pushStrings.dailyExpensesTitle,
-    pushStrings.dailyExpensesBody,
-    pushStrings.fridayBackupTitle,
-    pushStrings.fridayBackupBody,
-  ]);
-
-  // Budget reaches 80% of this month's income -> opens Reports page
-  useEffect(() => {
-    const { notifications } = data.settings;
-    if (!notifications.enabled || !notifications.onBudget80) return;
-    const currentMonth = getCurrentMonthKey();
-    if (notifications.lastBudget80MonthKey === currentMonth) return;
-
-    const monthIncome = sumIncome(
-      data.incomes.filter((i) => i.date.slice(0, 7) === currentMonth),
-    );
-    const monthExpenses = sumExpenses(
-      data.expenses.filter((e) => e.date.slice(0, 7) === currentMonth),
-    );
-
-    if (monthIncome > 0 && monthExpenses / monthIncome >= 0.8) {
-      notify(pushStrings.budget80Title);
-      pushBrowserNotification(pushStrings.budget80Body, {
-        title: pushStrings.budget80Title,
-        page: 'reports',
-        tag: `budget-80-${currentMonth}`,
-      });
-      setData((prev) => ({
-        ...prev,
-        settings: {
-          ...prev.settings,
-          notifications: {
-            ...prev.settings.notifications,
-            lastBudget80MonthKey: currentMonth,
-          },
-        },
-      }));
-    }
-  }, [
-    data.incomes,
-    data.expenses,
-    data.settings,
-    notify,
-    pushBrowserNotification,
-    pushStrings.budget80Title,
-    pushStrings.budget80Body,
-  ]);
-
   // Weekly automatic internal backup snapshot
   useEffect(() => {
     if (!data.settings.backup.weeklyAutoBackup) return;
@@ -446,115 +268,6 @@ export default function App() {
       window.removeEventListener('pwa-offline-ready', handleOfflineReady);
   }, [notify, pageStrings.toasts.offlineReady]);
 
-  const triggerWaEvent = useCallback(
-    (
-      eventId: WaEventId,
-      ctx: WaEventMessageContext,
-      label: string,
-      options?: {autoOpen?: boolean; phoneOverride?: string; waEventsOverride?: AppSettings['waEvents']},
-    ) => {
-      const waCfg = options?.waEventsOverride ?? data.settings.waEvents;
-      if (!waCfg[eventId]) return;
-      const rawPhone = options?.phoneOverride ?? data.whatsapp.phoneNumber;
-      const cleanPhone = normalizeWaPhone(rawPhone);
-      if (cleanPhone.length < 9) return;
-      const message = buildWaEventMessage(eventId, ctx, data.settings.language);
-      const url = buildWaMeUrl(cleanPhone, message);
-      if (options?.autoOpen !== false) {
-        openWaMeLink(url);
-      }
-      setPendingWaLink({ title: label, message, url });
-    },
-    [data.settings.waEvents, data.settings.language, data.whatsapp.phoneNumber],
-  );
-
-  // Payment due reminder check (fires once per day if enabled, valid phone exists & due in 0..3 days)
-  useEffect(() => {
-    const waCfg = data.settings.waEvents;
-    if (!waCfg.paymentDue || !waCfg.paymentDueDate) return;
-    if (normalizeWaPhone(data.whatsapp.phoneNumber).length < 9) return;
-    const today = getTodayISO();
-    const key = `${today}:${waCfg.paymentDueDate}`;
-    if (waCfg.lastPaymentAlertKey === key) return;
-    const diffDays = Math.round(
-      (new Date(`${waCfg.paymentDueDate}T00:00:00`).getTime() -
-        new Date(`${today}T00:00:00`).getTime()) /
-        (24 * 60 * 60 * 1000),
-    );
-    if (diffDays >= 0 && diffDays <= 3) {
-      triggerWaEvent(
-        'paymentDue',
-        {
-          paymentTitle: waCfg.paymentDueTitle || pageStrings.alertSettings.events.paymentDue.title,
-          paymentAmount:
-            waCfg.paymentDueAmount > 0 ? formatMoney(waCfg.paymentDueAmount) : '',
-          paymentDate: formatDateDisplay(waCfg.paymentDueDate),
-        },
-        pageStrings.toasts.waPaymentDue,
-        { autoOpen: false },
-      );
-      setData((prev) => ({
-        ...prev,
-        settings: {
-          ...prev.settings,
-          waEvents: {
-            ...prev.settings.waEvents,
-            lastPaymentAlertKey: key,
-          },
-        },
-      }));
-    }
-  }, [
-    data.settings.waEvents,
-    data.whatsapp.phoneNumber,
-    triggerWaEvent,
-    pageStrings.alertSettings.events.paymentDue.title,
-    pageStrings.toasts.waPaymentDue,
-  ]);
-
-  // Daily summary prompt (fires once per day if enabled & valid phone exists)
-  useEffect(() => {
-    const waCfg = data.settings.waEvents;
-    if (!waCfg.dailyWeeklySummary) return;
-    if (normalizeWaPhone(data.whatsapp.phoneNumber).length < 9) return;
-    const today = getTodayISO();
-    if (waCfg.lastSummaryAlertKey === today) return;
-    const todayInc = sumIncome(data.incomes.filter((i) => i.date === today));
-    const todayExp = sumExpenses(data.expenses.filter((e) => e.date === today));
-    const weekInc = sumIncome(data.incomes.filter((i) => isInCurrentWeek(i.date, today)));
-    const weekExp = sumExpenses(data.expenses.filter((e) => isInCurrentWeek(e.date, today)));
-    const isWeeklyDay = new Date().getDay() === 0;
-    triggerWaEvent(
-      'dailyWeeklySummary',
-      {
-        summaryPeriod: isWeeklyDay ? 'weekly' : 'daily',
-        summaryIncome: formatMoney(isWeeklyDay ? weekInc : todayInc),
-        summaryExpenses: formatMoney(isWeeklyDay ? weekExp : todayExp),
-        summaryNet: formatMoney(round2((isWeeklyDay ? weekInc - weekExp : todayInc - todayExp))),
-      },
-      isWeeklyDay ? pageStrings.toasts.waSummaryWeekly : pageStrings.toasts.waSummaryDaily,
-      { autoOpen: false },
-    );
-    setData((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        waEvents: {
-          ...prev.settings.waEvents,
-          lastSummaryAlertKey: today,
-        },
-      },
-    }));
-  }, [
-    data.settings.waEvents,
-    data.whatsapp.phoneNumber,
-    data.incomes,
-    data.expenses,
-    triggerWaEvent,
-    pageStrings.toasts.waSummaryWeekly,
-    pageStrings.toasts.waSummaryDaily,
-  ]);
-
   const handleAddIncome = (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => {
     const newEntry: IncomeEntry = {
       ...entry,
@@ -566,67 +279,7 @@ export default function App() {
       incomes: [newEntry, ...prev.incomes],
     }));
     setSelectedMonth(entry.date.slice(0, 7));
-
-    // Check financial goal crossing
-    const goal = data.settings.waEvents.financialGoalAmount;
-    const prevTotal = calculateWalletBalances(
-      data.wallets,
-      data.incomes,
-      data.expenses,
-      data.transfers,
-    ).totalBalance;
-    const nextTotal = round2(prevTotal + entry.amount);
-    if (
-      data.settings.waEvents.financialGoal &&
-      goal > 0 &&
-      nextTotal >= goal &&
-      data.settings.waEvents.lastGoalAlertAmount !== goal
-    ) {
-      triggerWaEvent(
-        'financialGoal',
-        {
-          goalAmount: formatMoney(goal),
-          currentTotal: formatMoney(nextTotal),
-        },
-        pageStrings.toasts.waGoalReached,
-      );
-      if (data.settings.notifications.enabled && data.settings.notifications.onGoalReached) {
-        pushBrowserNotification(pushStrings.goalReachedBody, {
-          title: pushStrings.goalReachedTitle,
-          page: 'savings',
-          tag: `goal-reached-${goal}`,
-        });
-      }
-      setData((prev) => ({
-        ...prev,
-        settings: {
-          ...prev.settings,
-          waEvents: {
-            ...prev.settings.waEvents,
-            lastGoalAlertAmount: goal,
-          },
-        },
-      }));
-    } else {
-      triggerWaEvent(
-        'newIncome',
-        {
-          incomeAmount: formatMoney(entry.amount),
-          incomeSource: getLocalizedIncomeSource(data.settings.language, entry.source),
-          incomeDate: formatDateDisplay(entry.date),
-          incomeNote: entry.note,
-        },
-        pageStrings.toasts.waNewIncome,
-      );
-    }
-
-    if (data.settings.notifications.enabled && data.settings.notifications.onNewIncome) {
-      const msg = `${TRANSLATIONS[data.settings.language].settings.newIncomeAlert} ${formatMoney(entry.amount)}`;
-      notify(msg);
-      pushBrowserNotification(msg, { page: 'income', tag: 'new-income' });
-    } else {
-      notify(pageStrings.toasts.incomeAdded);
-    }
+    notify(pageStrings.toasts.incomeAdded);
   };
 
   const handleDeleteIncome = (id: string) => {
@@ -648,31 +301,31 @@ export default function App() {
       expenses: [newEntry, ...prev.expenses],
     }));
 
-    const foundWallet = data.wallets.find((w) => w.id === entry.walletId);
-    const walletName = foundWallet
-      ? getWalletDisplayName(foundWallet, data.settings.language)
-      : '';
-    triggerWaEvent(
-      'newExpense',
-      {
-        expenseTitle: entry.title,
-        expenseAmount: formatMoney(entry.amount),
-        expenseCategory: getLocalizedCategory(data.settings.language, entry.category).label,
-        expenseWallet: walletName,
-        expenseDate: formatDateDisplay(entry.date),
-      },
-      pageStrings.toasts.waNewExpense,
-    );
-
     const { notifications, language } = data.settings;
-    if (
-      notifications.enabled &&
-      notifications.onLargeExpense &&
-      entry.amount >= notifications.largeExpenseThreshold
-    ) {
-      const msg = `${TRANSLATIONS[language].settings.largeExpenseAlert} ${entry.title} (${formatMoney(entry.amount)})`;
-      notify(msg);
-      pushBrowserNotification(msg, { page: 'expenses', tag: 'large-expense' });
+    const perm = getNotificationPermission();
+    const catLabel = getLocalizedCategory(language, entry.category).label;
+    const body = `${entry.title} — ${formatMoney(entry.amount)} (${catLabel})`;
+
+    if (perm === 'granted' && notifications.enabled && notifications.onNewExpense) {
+      notify(`${pushStrings.newExpenseNotifTitle}: ${body}`);
+      void showNativeNotification({
+        title: pushStrings.newExpenseNotifTitle,
+        body,
+        page: 'expenses',
+        tag: `new-expense-${newEntry.id}`,
+        onFallbackNavigate: handleNavigate,
+      });
+      void registerFcmToken();
+    } else if (perm === 'default' && notifications.onNewExpense) {
+      setPendingExpenseNotif({
+        id: newEntry.id,
+        title: pushStrings.newExpenseNotifTitle,
+        body,
+      });
+      setForcePromptModal(true);
+      notify(`${pushStrings.newExpenseNotifTitle}: ${body}`);
+    } else if (perm === 'denied' && notifications.enabled && notifications.onNewExpense) {
+      notify(`${pushStrings.newExpenseNotifTitle}: ${body}`);
     } else {
       notify(pageStrings.toasts.expenseAdded);
     }
@@ -837,22 +490,7 @@ export default function App() {
     });
 
     if (target && !wasCompleted && willComplete) {
-      triggerWaEvent(
-        'challengeComplete',
-        {
-          challengeName: target.name,
-          challengeTarget: formatMoney(target.targetAmount),
-        },
-        `${pageStrings.toasts.challengeCompleted} ${target.name}`,
-      );
       notify(`${pageStrings.toasts.challengeCompleted} ${target.name}`);
-      if (data.settings.notifications.enabled && data.settings.notifications.onGoalReached) {
-        pushBrowserNotification(pushStrings.goalReachedBody, {
-          title: pushStrings.goalReachedTitle,
-          page: 'savings',
-          tag: `challenge-complete-${target.id}`,
-        });
-      }
     }
   };
 
@@ -867,10 +505,6 @@ export default function App() {
     notify(pageStrings.toasts.challengeDeleted);
   };
 
-  const handleUpdateWhatsApp = (whatsapp: WhatsAppAlertSettings) => {
-    setData((prev) => ({ ...prev, whatsapp }));
-  };
-
   const handleSaveSplitRatios = (splitRatios: SplitRatios) => {
     setData((prev) => ({ ...prev, splitRatios }));
     notify(pageStrings.toasts.ratiosSaved);
@@ -880,8 +514,8 @@ export default function App() {
     const sample = createSampleFreelanceData();
     setData((prev) => ({
       ...sample,
-      whatsapp: prev.whatsapp.phoneNumber ? prev.whatsapp : sample.whatsapp,
       splitRatios: prev.splitRatios,
+      settings: prev.settings,
     }));
     setSelectedMonth(getCurrentMonthKey());
     notify(pageStrings.toasts.sampleLoaded);
@@ -1074,38 +708,10 @@ export default function App() {
           />
         ))}
 
-      {activePage === 'alerts' && (
-        <WhatsAppAlertsPage
-          data={data}
-          onUpdateWhatsApp={handleUpdateWhatsApp}
-          onImportData={handleImportData}
-          onLoadSampleData={handleLoadSampleData}
-          onResetAllData={handleResetAllData}
-          onNotify={notify}
-        />
-      )}
-
-      {activePage === 'alert-settings' && (
-        <AlertSettingsPage
-          data={data}
-          onUpdateSettings={handleUpdateSettings}
-          onOpenSettings={() => handleNavigate('settings')}
-          onBack={() => handleNavigate('income')}
-          onNotify={notify}
-        />
-      )}
-
       {activePage === 'settings' && (
         <SettingsPage
           data={data}
           onUpdateSettings={handleUpdateSettings}
-          onUpdateWhatsAppNumber={(phoneNumber) =>
-            handleUpdateWhatsApp({
-              ...data.whatsapp,
-              phoneNumber,
-            })
-          }
-          onOpenAlertSettings={() => handleNavigate('alert-settings')}
           onImportData={handleImportData}
           onResetAllData={handleResetAllData}
           onBack={() => handleNavigate('income')}
@@ -1115,24 +721,38 @@ export default function App() {
         />
       )}
 
-      {/* First-open notification permission prompt */}
-      {!data.settings.notifications.permissionPrompted &&
-        getNotificationPermission() !== 'granted' && (
-          <NotificationPermissionModal
-            language={data.settings.language}
-            onAllow={() => {
-              void (async () => {
-                const perm = await requestNotificationPermission();
-                handleUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    enabled: perm === 'granted',
-                    permissionPrompted: true,
-                  },
-                }));
-                if (perm === 'granted') {
-                  notify(pushStrings.promptGrantedToast);
+      {/* Notification permission prompt (first open or when adding an expense without permission) */}
+      {(forcePromptModal ||
+        (!data.settings.notifications.permissionPrompted &&
+          getNotificationPermission() === 'default')) && (
+        <NotificationPermissionModal
+          language={data.settings.language}
+          onAllow={() => {
+            const queued = pendingExpenseNotif;
+            setForcePromptModal(false);
+            setPendingExpenseNotif(null);
+            void (async () => {
+              const perm = await requestNotificationPermission();
+              handleUpdateSettings((prev) => ({
+                ...prev,
+                notifications: {
+                  ...prev.notifications,
+                  enabled: perm === 'granted',
+                  permissionPrompted: true,
+                },
+              }));
+              if (perm === 'granted') {
+                void registerFcmToken();
+                notify(pushStrings.promptGrantedToast);
+                if (queued) {
+                  void showNativeNotification({
+                    title: queued.title,
+                    body: queued.body,
+                    page: 'expenses',
+                    tag: `new-expense-${queued.id}`,
+                    onFallbackNavigate: handleNavigate,
+                  });
+                } else {
                   void showNativeNotification({
                     title: pushStrings.testTitle,
                     body: pushStrings.testBody,
@@ -1140,57 +760,26 @@ export default function App() {
                     tag: 'welcome-notif',
                     onFallbackNavigate: handleNavigate,
                   });
-                } else if (perm === 'denied') {
-                  notify(pushStrings.promptBlockedToast);
-                } else {
-                  notify(pushStrings.promptUnsupportedToast);
                 }
-              })();
-            }}
-            onLater={() => {
-              handleUpdateSettings((prev) => ({
-                ...prev,
-                notifications: {
-                  ...prev.notifications,
-                  permissionPrompted: true,
-                },
-              }));
-            }}
-          />
-        )}
-
-      {/* Ready-to-send WhatsApp link banner (fallback when browser blocks auto tab) */}
-      {pendingWaLink && (
-        <div
-          role="dialog"
-          aria-live="polite"
-          className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[94vw] max-w-md rounded-2xl bg-[#0F3D2E] text-[#F9F4EB] border border-[#C9A86A] shadow-xl p-4 space-y-3"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-[#C9A86A]">{pendingWaLink.title}</p>
-              <p className="text-xs text-[#F9F4EB]/85 mt-1 line-clamp-2 whitespace-pre-line">
-                {pendingWaLink.message}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPendingWaLink(null)}
-              className="text-xs font-semibold text-[#E8D8B5] hover:text-white shrink-0"
-            >
-              {pageStrings.common.close}
-            </button>
-          </div>
-          <a
-            href={pendingWaLink.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setPendingWaLink(null)}
-            className="w-full min-h-[42px] rounded-xl gold-button inline-flex items-center justify-center gap-2 text-sm"
-          >
-            <span>{pageStrings.common.waBannerOpenBtn}</span>
-          </a>
-        </div>
+              } else if (perm === 'denied') {
+                notify(pushStrings.promptBlockedToast);
+              } else {
+                notify(pushStrings.promptUnsupportedToast);
+              }
+            })();
+          }}
+          onLater={() => {
+            setForcePromptModal(false);
+            setPendingExpenseNotif(null);
+            handleUpdateSettings((prev) => ({
+              ...prev,
+              notifications: {
+                ...prev.notifications,
+                permissionPrompted: true,
+              },
+            }));
+          }}
+        />
       )}
     </LayoutShell>
   );

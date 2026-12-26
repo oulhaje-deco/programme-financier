@@ -1,4 +1,4 @@
-import { CategoryId, IncomeSource, WaEventId } from '../../types';
+import { CategoryId, IncomeSource } from '../../types';
 
 export interface ReadyChallengeLabels {
   car: string;
@@ -59,7 +59,6 @@ export interface PageStrings {
     installOtherStep2Or: string;
     installOtherStep2Bold2: string;
     installOfflineNote: string;
-    waBannerOpenBtn: string;
     months: string[];
     categories: Record<CategoryId, { label: string; description: string }>;
     incomeSources: Record<IncomeSource, string>;
@@ -372,86 +371,6 @@ export interface PageStrings {
     congratsPrefix: string;
     quote: string;
   };
-  waAlerts: {
-    eyebrow: string;
-    title: string;
-    phoneTitle: string;
-    phoneDesc: string;
-    savePhoneBtn: string;
-    readyTitle: string;
-    savedTitle: string;
-    testBtn: string;
-    openAllBtn: string;
-    statusDescPre: string;
-    statusDescPost: string;
-    testOkMsg: string;
-    testMissingPhone: string;
-    phoneSavedMsg: string;
-    phoneClearedMsg: string;
-    templatesTitle: string;
-    selectedCount: string;
-    enabled: string;
-    disabled: string;
-    sendWaBtn: string;
-    copyBtn: string;
-    copiedBtn: string;
-    copyDone: string;
-    copyFail: string;
-    backupTitle: string;
-    backupDesc: string;
-    downloadBtn: string;
-    restoreBtn: string;
-    sampleBtn: string;
-    resetDesc: string;
-    resetConfirmBtn: string;
-    resetAllBtn: string;
-    invalidBackupMsg: string;
-    previewLabels: {
-      daily: { title: string; schedule: string };
-      weekly: { title: string; schedule: string };
-      monthly: { title: string; schedule: string };
-      yearly: { title: string; schedule: string };
-      challenge: { title: string; schedule: string };
-      ratio: { title: string; schedule: string };
-      variable: { title: string; schedule: string };
-    };
-  };
-  alertSettings: {
-    eyebrow: string;
-    title: string;
-    phoneTitle: string;
-    phoneEmpty: string;
-    testBtn: string;
-    changePhoneBtn: string;
-    infoPre: string;
-    infoPost: string;
-    eventsTitle: string;
-    paymentTitleLabel: string;
-    paymentTitlePlaceholder: string;
-    paymentAmountLabel: string;
-    paymentDateLabel: string;
-    paymentHintPre: string;
-    paymentHintPost: string;
-    goalAmountLabel: string;
-    goalHint: string;
-    sendDailyBtn: string;
-    sendWeeklyBtn: string;
-    enableSummaryFirst: string;
-    missingPhoneToast: string;
-    testOpenedToast: string;
-    dailyOpenedToast: string;
-    weeklyOpenedToast: string;
-    events: Record<WaEventId, { title: string; description: string }>;
-  };
-  settingsExtra: {
-    waPhoneTitle: string;
-    waPhoneDescPre: string;
-    waPhoneDescPost: string;
-    alertSettingsBtn: string;
-    waLinkUsed: string;
-    waPhoneSaved: string;
-    waPhoneCleared: string;
-  };
   toasts: {
     offlineReady: string;
     incomeAdded: string;
@@ -472,12 +391,5 @@ export interface PageStrings {
     sampleLoaded: string;
     backupImported: string;
     allReset: string;
-    waNewIncome: string;
-    waNewExpense: string;
-    waGoalReached: string;
-    waPaymentDue: string;
-    waSummaryDaily: string;
-    waSummaryWeekly: string;
-    waTestMsg: string;
   };
 }

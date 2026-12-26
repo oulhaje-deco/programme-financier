@@ -17,7 +17,7 @@ self.addEventListener('push', function (event) {
   var fcmOptions = payload.fcmOptions || {};
   var title = notif.title || data.title || 'برنامجي المالي';
   var body = notif.body || data.body || '';
-  var page = data.page || 'income';
+  var page = data.page || 'expenses';
   var tag = data.tag || notif.tag || payload.collapse_key || 'barnamaji-mali-' + page;
   var url = fcmOptions.link || data.url || '/?page=' + encodeURIComponent(page);
 
