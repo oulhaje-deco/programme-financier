@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppData,
   AppLanguage,
@@ -63,6 +63,27 @@ import { listenForegroundFcmMessages, registerFcmToken } from './utils/fcm';
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+const EXIT_PRESS_AGAIN_MSG: Record<AppLanguage, string> = {
+  'ar-ma': 'ورك مرة أخرى باش تخرج',
+  ar: 'اضغط مرة أخرى للخروج',
+  fr: 'Appuyez encore une fois pour quitter',
+  en: 'Press back again to exit',
+  es: 'Pulsa atrás de nuevo para salir',
+};
+
+function buildPageUrl(page: PageId): string {
+  const path = window.location.pathname || '/';
+  const hash = window.location.hash || '';
+  return page === 'income' ? `${path}${hash}` : `${path}?page=${encodeURIComponent(page)}${hash}`;
+}
+
+interface AppHistoryState {
+  appGuard?: boolean;
+  appPage?: boolean;
+  page: PageId;
+  depth: number;
 }
 
 export default function App() {
@@ -167,14 +188,61 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [data.settings.security.pinEnabled, data.settings.security.autoLockOnLeave]);
 
+  const historyInitializedRef = useRef(false);
+  const activePageRef = useRef<PageId>(activePage);
+  const lastBackPressAtRef = useRef(0);
+  const allowingExitRef = useRef(false);
+  const exitMsgRef = useRef(EXIT_PRESS_AGAIN_MSG[data.settings.language]);
+
+  useEffect(() => {
+    activePageRef.current = activePage;
+  }, [activePage]);
+
+  useEffect(() => {
+    exitMsgRef.current = EXIT_PRESS_AGAIN_MSG[data.settings.language];
+  }, [data.settings.language]);
+
   const notify = useCallback((message: string) => {
     setToast(message);
   }, []);
 
   const handleNavigate = useCallback((page: PageId) => {
+    lastBackPressAtRef.current = 0;
+    if (page === activePageRef.current) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const currentState = window.history.state as AppHistoryState | null;
+    const nextDepth =
+      currentState && typeof currentState.depth === 'number'
+        ? currentState.depth + 1
+        : 2;
+    try {
+      const nextState: AppHistoryState = {
+        appPage: true,
+        page,
+        depth: nextDepth,
+      };
+      window.history.pushState(nextState, '', buildPageUrl(page));
+    } catch {
+      // Ignore history API errors in restricted environments
+    }
+    activePageRef.current = page;
     setActivePage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const handleBackOrFallback = useCallback(
+    (fallback: PageId) => {
+      const currentState = window.history.state as AppHistoryState | null;
+      if (currentState && typeof currentState.depth === 'number' && currentState.depth > 1) {
+        window.history.back();
+        return;
+      }
+      handleNavigate(fallback);
+    },
+    [handleNavigate],
+  );
 
   // Initialize Firebase Analytics once on startup
   useEffect(() => {
@@ -225,18 +293,81 @@ export default function App() {
     return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
   }, [handleNavigate]);
 
-  // Clear ?page= query param after initial deep-link load so refresh stays clean
+  // History API setup: back navigates inside app, double-back within 2s exits on home page
   useEffect(() => {
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('page')) {
-        url.searchParams.delete('page');
-        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    if (!historyInitializedRef.current) {
+      historyInitializedRef.current = true;
+      const initialPage = activePageRef.current;
+      try {
+        const guardState: AppHistoryState = {
+          appGuard: true,
+          page: 'income',
+          depth: 0,
+        };
+        window.history.replaceState(guardState, '', buildPageUrl('income'));
+
+        const homeState: AppHistoryState = {
+          appPage: true,
+          page: 'income',
+          depth: 1,
+        };
+        window.history.pushState(homeState, '', buildPageUrl('income'));
+
+        if (initialPage !== 'income') {
+          const deepState: AppHistoryState = {
+            appPage: true,
+            page: initialPage,
+            depth: 2,
+          };
+          window.history.pushState(deepState, '', buildPageUrl(initialPage));
+        }
+      } catch {
+        // Ignore history errors in restricted environments
       }
-    } catch {
-      // Ignore URL manipulation issues
     }
-  }, []);
+
+    const onPopState = (event: PopStateEvent) => {
+      if (allowingExitRef.current) return;
+
+      const state = event.state as AppHistoryState | null;
+      if (state?.appGuard) {
+        const now = Date.now();
+        if (now - lastBackPressAtRef.current < 2000) {
+          allowingExitRef.current = true;
+          window.history.back();
+          return;
+        }
+        lastBackPressAtRef.current = now;
+        notify(exitMsgRef.current);
+        try {
+          const homeState: AppHistoryState = {
+            appPage: true,
+            page: 'income',
+            depth: 1,
+          };
+          window.history.pushState(homeState, '', buildPageUrl('income'));
+        } catch {
+          // Ignore history errors
+        }
+        activePageRef.current = 'income';
+        setActivePage('income');
+        return;
+      }
+
+      lastBackPressAtRef.current = 0;
+      const targetPage =
+        state?.appPage && parsePageParam(state.page)
+          ? state.page
+          : parsePageParam(new URLSearchParams(window.location.search).get('page')) ??
+            'income';
+      activePageRef.current = targetPage;
+      setActivePage(targetPage);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [notify]);
 
   // Weekly automatic internal backup snapshot
   useEffect(() => {
@@ -276,15 +407,22 @@ export default function App() {
       window.removeEventListener('pwa-offline-ready', handleOfflineReady);
   }, [notify, pageStrings.toasts.offlineReady]);
 
-  // Scheduled notifications: daily night expense reminder & weekly summary
+  // Scheduled notifications: daily night reminder, weekly summary & monthly summary
   useEffect(() => {
     const { notifications } = data.settings;
     if (!notifications.enabled) return;
-    if (!notifications.onDailyReminder && !notifications.onWeeklySummary) return;
+    if (
+      !notifications.onDailyReminder &&
+      !notifications.onWeeklySummary &&
+      !notifications.onMonthlySummary
+    ) {
+      return;
+    }
     if (getNotificationPermission() !== 'granted') return;
 
     const DAILY_KEY = 'barnamaji_mali_last_daily_notif_v1';
     const WEEKLY_KEY = 'barnamaji_mali_last_weekly_notif_v1';
+    const MONTHLY_KEY = 'barnamaji_mali_last_monthly_notif_v1';
 
     const checkScheduledAlerts = () => {
       if (getNotificationPermission() !== 'granted') return;
@@ -300,6 +438,9 @@ export default function App() {
           const lastDaily = window.localStorage.getItem(DAILY_KEY);
           if (hhmm >= targetTime && lastDaily !== today) {
             window.localStorage.setItem(DAILY_KEY, today);
+            notify(
+              `${pushStrings.dailyReminderNotifTitle}: ${pushStrings.dailyReminderNotifBody}`,
+            );
             void showNativeNotification({
               title: pushStrings.dailyReminderNotifTitle,
               body: pushStrings.dailyReminderNotifBody,
@@ -314,7 +455,6 @@ export default function App() {
       }
 
       if (notifications.onWeeklySummary) {
-        // Compute current week's Monday ISO as a unique week key
         const dayOfWeek = now.getDay() === 0 ? 7 : now.getDay();
         const monday = new Date(now);
         monday.setDate(now.getDate() - (dayOfWeek - 1));
@@ -322,7 +462,6 @@ export default function App() {
           monday.getMonth() + 1,
         ).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
 
-        // Send once per week on Sunday evening (or later that day if opened after 18:00)
         if (now.getDay() === 0 && hhmm >= '18:00') {
           try {
             const lastWeekly = window.localStorage.getItem(WEEKLY_KEY);
@@ -334,16 +473,50 @@ export default function App() {
               const weekExpense = round2(
                 sumExpenses(data.expenses.filter((e) => isInCurrentWeek(e.date, today))),
               );
-              const weekNet = round2(weekIncome - weekExpense);
+              const body = pushStrings.weeklySummaryNotifBody(
+                formatMoney(weekExpense),
+                formatMoney(weekIncome),
+              );
+              notify(`${pushStrings.weeklySummaryNotifTitle}: ${body}`);
               void showNativeNotification({
                 title: pushStrings.weeklySummaryNotifTitle,
-                body: pushStrings.weeklySummaryNotifBody(
-                  formatMoney(weekIncome),
-                  formatMoney(weekExpense),
-                  formatMoney(weekNet),
-                ),
+                body,
                 page: 'reports',
                 tag: `weekly-summary-${weekKey}`,
+                onFallbackNavigate: handleNavigate,
+              });
+            }
+          } catch {
+            // Ignore storage issues
+          }
+        }
+      }
+
+      if (notifications.onMonthlySummary) {
+        const monthKey = today.slice(0, 7);
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const isLastDayEvening = now.getDate() === daysInMonth && hhmm >= '18:00';
+        if (isLastDayEvening) {
+          try {
+            const lastMonthly = window.localStorage.getItem(MONTHLY_KEY);
+            if (lastMonthly !== monthKey) {
+              window.localStorage.setItem(MONTHLY_KEY, monthKey);
+              const monthIncome = round2(
+                sumIncome(data.incomes.filter((i) => i.date.slice(0, 7) === monthKey)),
+              );
+              const monthExpense = round2(
+                sumExpenses(data.expenses.filter((e) => e.date.slice(0, 7) === monthKey)),
+              );
+              const body = pushStrings.monthlySummaryNotifBody(
+                formatMoney(monthExpense),
+                formatMoney(monthIncome),
+              );
+              notify(`${pushStrings.monthlySummaryNotifTitle}: ${body}`);
+              void showNativeNotification({
+                title: pushStrings.monthlySummaryNotifTitle,
+                body,
+                page: 'reports',
+                tag: `monthly-summary-${monthKey}`,
                 onFallbackNavigate: handleNavigate,
               });
             }
@@ -370,6 +543,7 @@ export default function App() {
     data.expenses,
     pushStrings,
     handleNavigate,
+    notify,
   ]);
 
   const handleAddIncome = (entry: Omit<IncomeEntry, 'id' | 'createdAt'>) => {
@@ -417,11 +591,26 @@ export default function App() {
   };
 
   const handleDeleteIncome = (id: string) => {
+    const target = data.incomes.find((i) => i.id === id);
     setData((prev) => ({
       ...prev,
       incomes: prev.incomes.filter((i) => i.id !== id),
     }));
-    notify(pageStrings.toasts.incomeDeleted);
+    const { notifications, language } = data.settings;
+    if (notifications.enabled && notifications.onDeleteEntry && target) {
+      const sourceLabel = getLocalizedIncomeSource(language, target.source);
+      const body = `${sourceLabel} — ${formatMoney(target.amount)}`;
+      notify(`${pushStrings.deleteIncomeNotifTitle}: ${body}`);
+      void showNativeNotification({
+        title: pushStrings.deleteIncomeNotifTitle,
+        body,
+        page: 'income',
+        tag: `del-income-${id}`,
+        onFallbackNavigate: handleNavigate,
+      });
+    } else {
+      notify(pageStrings.toasts.incomeDeleted);
+    }
   };
 
   const handleAddExpense = (entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => {
@@ -496,6 +685,13 @@ export default function App() {
       return null;
     })();
 
+    const largeThreshold =
+      Number.isFinite(notifications.largeExpenseThreshold) &&
+      notifications.largeExpenseThreshold > 0
+        ? notifications.largeExpenseThreshold
+        : 500;
+    const isLarge = notifications.onLargeExpense && entry.amount >= largeThreshold;
+
     if (perm === 'granted' && notifications.enabled) {
       let toastMessage = pageStrings.toasts.expenseAdded;
       if (notifications.onNewExpense) {
@@ -505,6 +701,21 @@ export default function App() {
           body,
           page: 'expenses',
           tag: `new-expense-${newEntry.id}`,
+          onFallbackNavigate: handleNavigate,
+        });
+      }
+      if (isLarge) {
+        const largeBody = pushStrings.largeExpenseNotifBody(
+          entry.title,
+          formatMoney(entry.amount),
+          formatMoney(largeThreshold),
+        );
+        toastMessage = `${pushStrings.largeExpenseNotifTitle}: ${largeBody}`;
+        void showNativeNotification({
+          title: pushStrings.largeExpenseNotifTitle,
+          body: largeBody,
+          page: 'expenses',
+          tag: `large-expense-${newEntry.id}`,
           onFallbackNavigate: handleNavigate,
         });
       }
@@ -518,11 +729,14 @@ export default function App() {
           onFallbackNavigate: handleNavigate,
         });
       }
-      if (notifications.onNewExpense || budgetAlert) {
+      if (notifications.onNewExpense || isLarge || budgetAlert) {
         void registerFcmToken();
       }
       notify(toastMessage);
-    } else if (perm === 'default' && (notifications.onNewExpense || budgetAlert)) {
+    } else if (
+      perm === 'default' &&
+      (notifications.onNewExpense || isLarge || budgetAlert)
+    ) {
       const queued = notifications.onNewExpense
         ? {
             id: newEntry.id,
@@ -530,6 +744,18 @@ export default function App() {
             body,
             page: 'expenses' as PageId,
             tag: `new-expense-${newEntry.id}`,
+          }
+        : isLarge
+        ? {
+            id: newEntry.id,
+            title: pushStrings.largeExpenseNotifTitle,
+            body: pushStrings.largeExpenseNotifBody(
+              entry.title,
+              formatMoney(entry.amount),
+              formatMoney(largeThreshold),
+            ),
+            page: 'expenses' as PageId,
+            tag: `large-expense-${newEntry.id}`,
           }
         : {
             id: newEntry.id,
@@ -543,6 +769,14 @@ export default function App() {
       notify(`${queued.title}: ${queued.body}`);
     } else if (perm === 'denied' && notifications.enabled && budgetAlert) {
       notify(`${budgetAlert.title}: ${budgetAlert.body}`);
+    } else if (perm === 'denied' && notifications.enabled && isLarge) {
+      notify(
+        `${pushStrings.largeExpenseNotifTitle}: ${pushStrings.largeExpenseNotifBody(
+          entry.title,
+          formatMoney(entry.amount),
+          formatMoney(largeThreshold),
+        )}`,
+      );
     } else if (perm === 'denied' && notifications.enabled && notifications.onNewExpense) {
       notify(`${pushStrings.newExpenseNotifTitle}: ${body}`);
     } else {
@@ -554,19 +788,138 @@ export default function App() {
     id: string,
     updated: Omit<ExpenseEntry, 'id' | 'createdAt'>,
   ) => {
+    const oldEntry = data.expenses.find((e) => e.id === id);
     setData((prev) => ({
       ...prev,
       expenses: prev.expenses.map((e) => (e.id === id ? { ...e, ...updated } : e)),
     }));
-    notify(pageStrings.toasts.expenseUpdated);
+    const { notifications, language } = data.settings;
+    const catLabel = getLocalizedCategory(language, updated.category).label;
+    const body = `${updated.title} — ${formatMoney(updated.amount)} (${catLabel})`;
+    if (notifications.enabled && notifications.onEditEntry) {
+      notify(`${pushStrings.editExpenseNotifTitle}: ${body}`);
+      void showNativeNotification({
+        title: pushStrings.editExpenseNotifTitle,
+        body,
+        page: 'expenses',
+        tag: `edit-expense-${id}-${Date.now()}`,
+        onFallbackNavigate: handleNavigate,
+      });
+    } else {
+      notify(pageStrings.toasts.expenseUpdated);
+    }
+
+    // Check large expense / budget thresholds if the expense changed upward
+    if (oldEntry && notifications.enabled && getNotificationPermission() === 'granted') {
+      const largeThreshold =
+        Number.isFinite(notifications.largeExpenseThreshold) &&
+        notifications.largeExpenseThreshold > 0
+          ? notifications.largeExpenseThreshold
+          : 500;
+      if (
+        notifications.onLargeExpense &&
+        updated.amount >= largeThreshold &&
+        oldEntry.amount < largeThreshold
+      ) {
+        const largeBody = pushStrings.largeExpenseNotifBody(
+          updated.title,
+          formatMoney(updated.amount),
+          formatMoney(largeThreshold),
+        );
+        notify(`${pushStrings.largeExpenseNotifTitle}: ${largeBody}`);
+        void showNativeNotification({
+          title: pushStrings.largeExpenseNotifTitle,
+          body: largeBody,
+          page: 'expenses',
+          tag: `large-expense-${id}-${Date.now()}`,
+          onFallbackNavigate: handleNavigate,
+        });
+      }
+      const monthKey = updated.date.slice(0, 7);
+      const monthIncome = round2(
+        sumIncome(data.incomes.filter((i) => i.date.slice(0, 7) === monthKey)),
+      );
+      const plannedPercent =
+        data.splitRatios[updated.category] ?? DEFAULT_SPLIT_RATIOS[updated.category];
+      const plannedAmount = round2(monthIncome * (plannedPercent / 100));
+      if (monthIncome > 0 && plannedAmount > 0) {
+        const prevSpent = round2(
+          sumExpenses(
+            data.expenses.filter(
+              (e) =>
+                e.date.slice(0, 7) === monthKey && e.category === updated.category,
+            ),
+          ),
+        );
+        const withoutOld =
+          oldEntry.date.slice(0, 7) === monthKey &&
+          oldEntry.category === updated.category
+            ? round2(prevSpent - oldEntry.amount)
+            : prevSpent;
+        const nextSpent = round2(withoutOld + updated.amount);
+        if (
+          notifications.onBudgetExceeded &&
+          prevSpent <= plannedAmount &&
+          nextSpent > plannedAmount
+        ) {
+          const bBody = pushStrings.budgetExceededNotifBody(
+            catLabel,
+            formatMoney(nextSpent),
+            formatMoney(plannedAmount),
+          );
+          notify(`${pushStrings.budgetExceededNotifTitle}: ${bBody}`);
+          void showNativeNotification({
+            title: pushStrings.budgetExceededNotifTitle,
+            body: bBody,
+            page: 'reports',
+            tag: `budget-over-${monthKey}-${updated.category}`,
+            onFallbackNavigate: handleNavigate,
+          });
+        } else if (
+          notifications.onBudgetNear &&
+          prevSpent / plannedAmount < 0.8 &&
+          nextSpent / plannedAmount >= 0.8 &&
+          nextSpent <= plannedAmount
+        ) {
+          const bBody = pushStrings.budgetNearNotifBody(
+            catLabel,
+            Math.round((nextSpent / plannedAmount) * 100),
+            formatMoney(nextSpent),
+            formatMoney(plannedAmount),
+          );
+          notify(`${pushStrings.budgetNearNotifTitle}: ${bBody}`);
+          void showNativeNotification({
+            title: pushStrings.budgetNearNotifTitle,
+            body: bBody,
+            page: 'reports',
+            tag: `budget-near-${monthKey}-${updated.category}`,
+            onFallbackNavigate: handleNavigate,
+          });
+        }
+      }
+    }
   };
 
   const handleDeleteExpense = (id: string) => {
+    const target = data.expenses.find((e) => e.id === id);
     setData((prev) => ({
       ...prev,
       expenses: prev.expenses.filter((e) => e.id !== id),
     }));
-    notify(pageStrings.toasts.expenseDeleted);
+    const { notifications } = data.settings;
+    if (notifications.enabled && notifications.onDeleteEntry && target) {
+      const body = `${target.title} — ${formatMoney(target.amount)}`;
+      notify(`${pushStrings.deleteExpenseNotifTitle}: ${body}`);
+      void showNativeNotification({
+        title: pushStrings.deleteExpenseNotifTitle,
+        body,
+        page: 'expenses',
+        tag: `del-expense-${id}`,
+        onFallbackNavigate: handleNavigate,
+      });
+    } else {
+      notify(pageStrings.toasts.expenseDeleted);
+    }
   };
 
   const handleAddWallet = (input: {
@@ -708,8 +1061,51 @@ export default function App() {
       return { ...prev, challenges: updated };
     });
 
-    if (target && !wasCompleted && willComplete) {
-      notify(`${pageStrings.toasts.challengeCompleted} ${target.name}`);
+    if (target) {
+      const prevSaved = target.squares
+        .filter((s) => s.saved)
+        .reduce((sum, s) => sum + s.amount, 0);
+      const toggledSq = target.squares.find((s) => s.index === squareIndex);
+      const nextSaved = toggledSq
+        ? round2(prevSaved + (toggledSq.saved ? -toggledSq.amount : toggledSq.amount))
+        : prevSaved;
+      const totalTarget = target.targetAmount || 1;
+      const prevRatio = prevSaved / totalTarget;
+      const nextRatio = nextSaved / totalTarget;
+      const { notifications } = data.settings;
+
+      if (!wasCompleted && willComplete) {
+        const body = pushStrings.goalReachedNotifBody(target.name);
+        notify(`${pushStrings.goalReachedNotifTitle}: ${body}`);
+        if (notifications.enabled && notifications.onGoalReached) {
+          void showNativeNotification({
+            title: pushStrings.goalReachedNotifTitle,
+            body,
+            page: 'challenge',
+            tag: `goal-reached-${target.id}`,
+            onFallbackNavigate: handleNavigate,
+          });
+        }
+      } else if (
+        prevRatio < 0.8 &&
+        nextRatio >= 0.8 &&
+        nextRatio < 1 &&
+        notifications.enabled &&
+        notifications.onGoalNear
+      ) {
+        const body = pushStrings.goalNearNotifBody(
+          target.name,
+          Math.min(99, Math.round(nextRatio * 100)),
+        );
+        notify(`${pushStrings.goalNearNotifTitle}: ${body}`);
+        void showNativeNotification({
+          title: pushStrings.goalNearNotifTitle,
+          body,
+          page: 'challenge',
+          tag: `goal-near-${target.id}`,
+          onFallbackNavigate: handleNavigate,
+        });
+      }
     }
   };
 
@@ -781,7 +1177,7 @@ export default function App() {
     }
     setData(EMPTY_APP_DATA);
     setIsLocked(false);
-    setActivePage('income');
+    handleNavigate('income');
     notify(pageStrings.toasts.allReset);
   };
 
@@ -916,7 +1312,7 @@ export default function App() {
             challenge={activeChallenge}
             onToggleSquare={handleToggleSquare}
             onDeleteChallenge={handleDeleteChallenge}
-            onBack={() => handleNavigate('savings')}
+            onBack={() => handleBackOrFallback('savings')}
           />
         ) : (
           <SavingsPage
@@ -933,9 +1329,26 @@ export default function App() {
           onUpdateSettings={handleUpdateSettings}
           onImportData={handleImportData}
           onResetAllData={handleResetAllData}
-          onBack={() => handleNavigate('income')}
+          onBack={() => handleBackOrFallback('income')}
           onNavigate={handleNavigate}
           onLockNow={() => setIsLocked(true)}
+          onPinChanged={() => {
+            const { notifications } = data.settings;
+            if (notifications.enabled && notifications.onPinChanged) {
+              notify(
+                `${pushStrings.pinChangedNotifTitle}: ${pushStrings.pinChangedNotifBody}`,
+              );
+              void showNativeNotification({
+                title: pushStrings.pinChangedNotifTitle,
+                body: pushStrings.pinChangedNotifBody,
+                page: 'settings',
+                tag: `pin-changed-${Date.now()}`,
+                onFallbackNavigate: handleNavigate,
+              });
+            } else {
+              notify(pushStrings.pinChangedNotifTitle);
+            }
+          }}
           onNotify={notify}
         />
       )}

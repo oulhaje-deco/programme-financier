@@ -59,6 +59,7 @@ interface SettingsPageProps {
   onBack: () => void;
   onNavigate?: (page: PageId) => void;
   onLockNow: () => void;
+  onPinChanged?: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -92,11 +93,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onBack,
   onNavigate,
   onLockNow,
+  onPinChanged,
   onNotify,
 }) => {
   const { settings } = data;
   const [recoveryPhoneInput, setRecoveryPhoneInput] = useState(
     settings.security.recoveryPhone || '',
+  );
+  const [thresholdInput, setThresholdInput] = useState(
+    String(settings.notifications.largeExpenseThreshold ?? 500),
   );
   const t = TRANSLATIONS[settings.language];
   const s = t.settings;
@@ -133,6 +138,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   useEffect(() => {
     setRecoveryPhoneInput(settings.security.recoveryPhone || '');
   }, [settings.security.recoveryPhone]);
+
+  useEffect(() => {
+    setThresholdInput(String(settings.notifications.largeExpenseThreshold ?? 500));
+  }, [settings.notifications.largeExpenseThreshold]);
 
   const handleToggleNotificationsMaster = async () => {
     const nextEnabled = !settings.notifications.enabled;
@@ -308,7 +317,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setPinStep2('');
     setPinError(null);
     setShowPinForm(false);
-    onNotify(s.pinSaved);
+    if (onPinChanged) {
+      onPinChanged();
+    } else {
+      onNotify(s.pinSaved);
+    }
   };
 
   const handleDisablePin = () => {
@@ -498,179 +511,265 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </p>
         )}
 
-        <div className={`space-y-3 ${settings.notifications.enabled ? '' : 'opacity-55'}`}>
-          {/* 1. New Expense */}
-          <div className="flex items-center justify-between gap-3 py-1">
-            <div className="min-w-0">
-              <span className="block text-sm font-medium text-[#0F3D2E]">
-                {push.newExpenseToggleLabel}
-              </span>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                {push.newExpenseToggleDesc}
-              </p>
-            </div>
-            {renderSwitch(
-              settings.notifications.onNewExpense,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onNewExpense: !prev.notifications.onNewExpense,
-                  },
-                })),
-              push.newExpenseToggleLabel,
-            )}
-          </div>
+        <div className={`space-y-5 ${settings.notifications.enabled ? '' : 'opacity-55'}`}>
+          {/* Group 1: Expenses & Income */}
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-bold text-[#9E7B3B] uppercase tracking-wide">
+              {push.groupTransactions}
+            </p>
+            <div className="divide-y gold-divider">
+              {(
+                [
+                  { key: 'onNewExpense', label: push.newExpenseToggleLabel },
+                  { key: 'onNewIncome', label: push.newIncomeToggleLabel },
+                  { key: 'onDeleteEntry', label: push.deleteEntryToggleLabel },
+                  { key: 'onEditEntry', label: push.editEntryToggleLabel },
+                ] as const
+              ).map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-sm font-medium text-[#0F3D2E]">{item.label}</span>
+                  {renderSwitch(
+                    settings.notifications[item.key],
+                    () =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          [item.key]: !prev.notifications[item.key],
+                        },
+                      })),
+                    item.label,
+                  )}
+                </div>
+              ))}
 
-          {/* 2. New Income */}
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <div className="min-w-0">
-              <span className="block text-sm font-medium text-[#0F3D2E]">
-                {push.newIncomeToggleLabel}
-              </span>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                {push.newIncomeToggleDesc}
-              </p>
-            </div>
-            {renderSwitch(
-              settings.notifications.onNewIncome,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onNewIncome: !prev.notifications.onNewIncome,
-                  },
-                })),
-              push.newIncomeToggleLabel,
-            )}
-          </div>
-
-          {/* 3. Approaching Budget (80%) */}
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <div className="min-w-0">
-              <span className="block text-sm font-medium text-[#0F3D2E]">
-                {push.budgetNearToggleLabel}
-              </span>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                {push.budgetNearToggleDesc}
-              </p>
-            </div>
-            {renderSwitch(
-              settings.notifications.onBudgetNear,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onBudgetNear: !prev.notifications.onBudgetNear,
-                  },
-                })),
-              push.budgetNearToggleLabel,
-            )}
-          </div>
-
-          {/* 4. Exceeding Budget (>100%) */}
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <div className="min-w-0">
-              <span className="block text-sm font-medium text-[#0F3D2E]">
-                {push.budgetExceededToggleLabel}
-              </span>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                {push.budgetExceededToggleDesc}
-              </p>
-            </div>
-            {renderSwitch(
-              settings.notifications.onBudgetExceeded,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onBudgetExceeded: !prev.notifications.onBudgetExceeded,
-                  },
-                })),
-              push.budgetExceededToggleLabel,
-            )}
-          </div>
-
-          {/* 5. Daily Night Reminder */}
-          <div className="space-y-2.5 py-1 border-t gold-divider pt-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <span className="block text-sm font-medium text-[#0F3D2E]">
-                  {push.dailyReminderToggleLabel}
-                </span>
-                <p className="text-xs text-[#5C6B64] mt-0.5">
-                  {push.dailyReminderToggleDesc}
-                </p>
+              {/* Large Expense + threshold */}
+              <div className="py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-[#0F3D2E]">
+                    {push.largeExpenseToggleLabel}
+                  </span>
+                  {renderSwitch(
+                    settings.notifications.onLargeExpense,
+                    () =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          onLargeExpense: !prev.notifications.onLargeExpense,
+                        },
+                      })),
+                    push.largeExpenseToggleLabel,
+                  )}
+                </div>
+                {settings.notifications.onLargeExpense && (
+                  <label className="flex items-center justify-between gap-3 ps-2">
+                    <span className="text-xs font-medium text-[#5C6B64]">
+                      {push.largeExpenseThresholdLabel}
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="1"
+                      value={thresholdInput}
+                      onChange={(e) => {
+                        setThresholdInput(e.target.value);
+                        const val = Number(e.target.value);
+                        if (Number.isFinite(val) && val > 0) {
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            notifications: {
+                              ...prev.notifications,
+                              largeExpenseThreshold: val,
+                            },
+                          }));
+                        }
+                      }}
+                      className="w-28 min-h-[36px] px-2.5 rounded-lg bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-semibold text-xs tabular-nums text-center"
+                    />
+                  </label>
+                )}
               </div>
-              {renderSwitch(
-                settings.notifications.onDailyReminder,
-                () =>
-                  onUpdateSettings((prev) => ({
-                    ...prev,
-                    notifications: {
-                      ...prev.notifications,
-                      onDailyReminder: !prev.notifications.onDailyReminder,
-                    },
-                  })),
-                push.dailyReminderToggleLabel,
-              )}
             </div>
+          </div>
 
-            {settings.notifications.onDailyReminder && (
-              <div className="flex items-center justify-between gap-3 ps-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6B64]">
-                  <Clock className="w-3.5 h-3.5 text-[#9E7B3B]" />
-                  <span>{push.dailyReminderTimeLabel}</span>
-                </span>
-                <input
-                  type="time"
-                  value={settings.notifications.dailyReminderTime}
-                  onChange={(e) =>
-                    onUpdateSettings((prev) => ({
-                      ...prev,
-                      notifications: {
-                        ...prev.notifications,
-                        dailyReminderTime: e.target.value || '21:00',
-                      },
-                    }))
-                  }
-                  className="min-h-[36px] px-2.5 rounded-lg bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-semibold text-xs tabular-nums"
-                />
+          {/* Group 2: Budget & Savings Goals */}
+          <div className="space-y-2.5 pt-2 border-t gold-divider">
+            <p className="text-[11px] font-bold text-[#9E7B3B] uppercase tracking-wide">
+              {push.groupBudgetGoals}
+            </p>
+            <div className="divide-y gold-divider">
+              {(
+                [
+                  { key: 'onBudgetNear', label: push.budgetNearToggleLabel },
+                  { key: 'onBudgetExceeded', label: push.budgetExceededToggleLabel },
+                  { key: 'onGoalReached', label: push.goalReachedToggleLabel },
+                  { key: 'onGoalNear', label: push.goalNearToggleLabel },
+                ] as const
+              ).map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-sm font-medium text-[#0F3D2E]">{item.label}</span>
+                  {renderSwitch(
+                    settings.notifications[item.key],
+                    () =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          [item.key]: !prev.notifications[item.key],
+                        },
+                      })),
+                    item.label,
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Group 3: Debts */}
+          <div className="space-y-2.5 pt-2 border-t gold-divider">
+            <p className="text-[11px] font-bold text-[#9E7B3B] uppercase tracking-wide">
+              {push.groupDebts}
+            </p>
+            <div className="divide-y gold-divider">
+              {(
+                [
+                  { key: 'onDebtAdded', label: push.debtAddedToggleLabel },
+                  { key: 'onDebtPaid', label: push.debtPaidToggleLabel },
+                  { key: 'onDebtReminder', label: push.debtReminderToggleLabel },
+                ] as const
+              ).map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-sm font-medium text-[#0F3D2E]">{item.label}</span>
+                  {renderSwitch(
+                    settings.notifications[item.key],
+                    () =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          [item.key]: !prev.notifications[item.key],
+                        },
+                      })),
+                    item.label,
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-[#5C6B64] leading-relaxed">
+              {push.debtsPendingNote}
+            </p>
+          </div>
+
+          {/* Group 4: Reminders & Summaries */}
+          <div className="space-y-2.5 pt-2 border-t gold-divider">
+            <p className="text-[11px] font-bold text-[#9E7B3B] uppercase tracking-wide">
+              {push.groupSchedules}
+            </p>
+            <div className="divide-y gold-divider">
+              <div className="py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-[#0F3D2E]">
+                    {push.dailyReminderToggleLabel}
+                  </span>
+                  {renderSwitch(
+                    settings.notifications.onDailyReminder,
+                    () =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          onDailyReminder: !prev.notifications.onDailyReminder,
+                        },
+                      })),
+                    push.dailyReminderToggleLabel,
+                  )}
+                </div>
+                {settings.notifications.onDailyReminder && (
+                  <div className="flex items-center justify-between gap-3 ps-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6B64]">
+                      <Clock className="w-3.5 h-3.5 text-[#9E7B3B]" />
+                      <span>{push.dailyReminderTimeLabel}</span>
+                    </span>
+                    <input
+                      type="time"
+                      value={settings.notifications.dailyReminderTime}
+                      onChange={(e) =>
+                        onUpdateSettings((prev) => ({
+                          ...prev,
+                          notifications: {
+                            ...prev.notifications,
+                            dailyReminderTime: e.target.value || '21:00',
+                          },
+                        }))
+                      }
+                      className="min-h-[36px] px-2.5 rounded-lg bg-[#F9F4EB] border border-[#C9A86A]/65 text-[#0F3D2E] font-semibold text-xs tabular-nums"
+                    />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          {/* 6. Weekly Summary */}
-          <div className="flex items-center justify-between gap-3 py-1 border-t gold-divider pt-3">
-            <div className="min-w-0">
-              <span className="block text-sm font-medium text-[#0F3D2E]">
-                {push.weeklySummaryToggleLabel}
-              </span>
-              <p className="text-xs text-[#5C6B64] mt-0.5">
-                {push.weeklySummaryToggleDesc}
-              </p>
+              {(
+                [
+                  { key: 'onWeeklySummary', label: push.weeklySummaryToggleLabel },
+                  { key: 'onMonthlySummary', label: push.monthlySummaryToggleLabel },
+                ] as const
+              ).map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-sm font-medium text-[#0F3D2E]">{item.label}</span>
+                  {renderSwitch(
+                    settings.notifications[item.key],
+                    () =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          [item.key]: !prev.notifications[item.key],
+                        },
+                      })),
+                    item.label,
+                  )}
+                </div>
+              ))}
             </div>
-            {renderSwitch(
-              settings.notifications.onWeeklySummary,
-              () =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  notifications: {
-                    ...prev.notifications,
-                    onWeeklySummary: !prev.notifications.onWeeklySummary,
-                  },
-                })),
-              push.weeklySummaryToggleLabel,
-            )}
+            <p className="text-[11px] text-[#5C6B64] leading-relaxed">
+              {push.scheduledNote}
+            </p>
           </div>
 
-          <p className="text-[11px] text-[#5C6B64] pt-1 leading-relaxed">
-            {push.scheduledNote}
-          </p>
+          {/* Group 5: Security */}
+          <div className="space-y-2.5 pt-2 border-t gold-divider">
+            <p className="text-[11px] font-bold text-[#9E7B3B] uppercase tracking-wide">
+              {push.groupSecurity}
+            </p>
+            <div className="divide-y gold-divider">
+              {(
+                [
+                  { key: 'onPinChanged', label: push.pinChangedToggleLabel },
+                  { key: 'onNewDevice', label: push.newDeviceToggleLabel },
+                ] as const
+              ).map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-sm font-medium text-[#0F3D2E]">{item.label}</span>
+                  {renderSwitch(
+                    settings.notifications[item.key],
+                    () =>
+                      onUpdateSettings((prev) => ({
+                        ...prev,
+                        notifications: {
+                          ...prev.notifications,
+                          [item.key]: !prev.notifications[item.key],
+                        },
+                      })),
+                    item.label,
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-[#5C6B64] leading-relaxed">
+              {push.newDevicePendingNote}
+            </p>
+          </div>
         </div>
 
         {/* Live Firebase Cloud Messaging status */}

@@ -234,11 +234,23 @@ export interface NotificationSettings {
   permissionPrompted?: boolean;
   onNewExpense: boolean;
   onNewIncome: boolean;
+  onDeleteEntry: boolean;
+  onEditEntry: boolean;
   onBudgetNear: boolean;
   onBudgetExceeded: boolean;
+  onGoalReached: boolean;
+  onGoalNear: boolean;
+  onDebtAdded: boolean;
+  onDebtPaid: boolean;
+  onDebtReminder: boolean;
   onDailyReminder: boolean;
   dailyReminderTime: string; // HH:MM
   onWeeklySummary: boolean;
+  onMonthlySummary: boolean;
+  onLargeExpense: boolean;
+  largeExpenseThreshold: number;
+  onPinChanged: boolean;
+  onNewDevice: boolean;
 }
 
 export interface SecuritySettings {
@@ -282,11 +294,23 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     permissionPrompted: false,
     onNewExpense: true,
     onNewIncome: true,
+    onDeleteEntry: true,
+    onEditEntry: true,
     onBudgetNear: true,
     onBudgetExceeded: true,
+    onGoalReached: true,
+    onGoalNear: true,
+    onDebtAdded: true,
+    onDebtPaid: true,
+    onDebtReminder: true,
     onDailyReminder: true,
     dailyReminderTime: '21:00',
     onWeeklySummary: true,
+    onMonthlySummary: true,
+    onLargeExpense: true,
+    largeExpenseThreshold: 500,
+    onPinChanged: true,
+    onNewDevice: true,
   },
   security: {
     pinEnabled: false,

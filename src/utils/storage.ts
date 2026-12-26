@@ -151,6 +151,14 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
         rawNotif.onNewIncome !== undefined
           ? Boolean(rawNotif.onNewIncome)
           : DEFAULT_APP_SETTINGS.notifications.onNewIncome,
+      onDeleteEntry:
+        rawNotif.onDeleteEntry !== undefined
+          ? Boolean(rawNotif.onDeleteEntry)
+          : DEFAULT_APP_SETTINGS.notifications.onDeleteEntry,
+      onEditEntry:
+        rawNotif.onEditEntry !== undefined
+          ? Boolean(rawNotif.onEditEntry)
+          : DEFAULT_APP_SETTINGS.notifications.onEditEntry,
       onBudgetNear:
         rawNotif.onBudgetNear !== undefined
           ? Boolean(rawNotif.onBudgetNear)
@@ -159,6 +167,26 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
         rawNotif.onBudgetExceeded !== undefined
           ? Boolean(rawNotif.onBudgetExceeded)
           : DEFAULT_APP_SETTINGS.notifications.onBudgetExceeded,
+      onGoalReached:
+        rawNotif.onGoalReached !== undefined
+          ? Boolean(rawNotif.onGoalReached)
+          : DEFAULT_APP_SETTINGS.notifications.onGoalReached,
+      onGoalNear:
+        rawNotif.onGoalNear !== undefined
+          ? Boolean(rawNotif.onGoalNear)
+          : DEFAULT_APP_SETTINGS.notifications.onGoalNear,
+      onDebtAdded:
+        rawNotif.onDebtAdded !== undefined
+          ? Boolean(rawNotif.onDebtAdded)
+          : DEFAULT_APP_SETTINGS.notifications.onDebtAdded,
+      onDebtPaid:
+        rawNotif.onDebtPaid !== undefined
+          ? Boolean(rawNotif.onDebtPaid)
+          : DEFAULT_APP_SETTINGS.notifications.onDebtPaid,
+      onDebtReminder:
+        rawNotif.onDebtReminder !== undefined
+          ? Boolean(rawNotif.onDebtReminder)
+          : DEFAULT_APP_SETTINGS.notifications.onDebtReminder,
       onDailyReminder:
         rawNotif.onDailyReminder !== undefined
           ? Boolean(rawNotif.onDailyReminder)
@@ -172,6 +200,28 @@ function normalizeSettings(input?: Partial<AppSettings>): AppSettings {
         rawNotif.onWeeklySummary !== undefined
           ? Boolean(rawNotif.onWeeklySummary)
           : DEFAULT_APP_SETTINGS.notifications.onWeeklySummary,
+      onMonthlySummary:
+        rawNotif.onMonthlySummary !== undefined
+          ? Boolean(rawNotif.onMonthlySummary)
+          : DEFAULT_APP_SETTINGS.notifications.onMonthlySummary,
+      onLargeExpense:
+        rawNotif.onLargeExpense !== undefined
+          ? Boolean(rawNotif.onLargeExpense)
+          : DEFAULT_APP_SETTINGS.notifications.onLargeExpense,
+      largeExpenseThreshold: (() => {
+        const val = Number(rawNotif.largeExpenseThreshold);
+        return Number.isFinite(val) && val > 0
+          ? val
+          : DEFAULT_APP_SETTINGS.notifications.largeExpenseThreshold;
+      })(),
+      onPinChanged:
+        rawNotif.onPinChanged !== undefined
+          ? Boolean(rawNotif.onPinChanged)
+          : DEFAULT_APP_SETTINGS.notifications.onPinChanged,
+      onNewDevice:
+        rawNotif.onNewDevice !== undefined
+          ? Boolean(rawNotif.onNewDevice)
+          : DEFAULT_APP_SETTINGS.notifications.onNewDevice,
     },
     security: {
       pinEnabled: Boolean(rawSec.pinEnabled && rawSec.pinHash && rawSec.pinSalt),

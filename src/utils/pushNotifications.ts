@@ -31,30 +31,63 @@ export interface PushLocaleStrings {
   testSentToast: string;
   blockedNote: string;
   notificationsSubtitleSimple: string;
+
+  groupTransactions: string;
+  groupBudgetGoals: string;
+  groupDebts: string;
+  groupSchedules: string;
+  groupSecurity: string;
+
   newExpenseToggleLabel: string;
-  newExpenseToggleDesc: string;
   newExpenseNotifTitle: string;
   newIncomeToggleLabel: string;
-  newIncomeToggleDesc: string;
   newIncomeNotifTitle: string;
+  deleteEntryToggleLabel: string;
+  deleteExpenseNotifTitle: string;
+  deleteIncomeNotifTitle: string;
+  editEntryToggleLabel: string;
+  editExpenseNotifTitle: string;
+  largeExpenseToggleLabel: string;
+  largeExpenseThresholdLabel: string;
+  largeExpenseNotifTitle: string;
+  largeExpenseNotifBody: (title: string, amount: string, threshold: string) => string;
+
   budgetNearToggleLabel: string;
-  budgetNearToggleDesc: string;
   budgetNearNotifTitle: string;
   budgetNearNotifBody: (cat: string, pct: number, spent: string, planned: string) => string;
   budgetExceededToggleLabel: string;
-  budgetExceededToggleDesc: string;
   budgetExceededNotifTitle: string;
   budgetExceededNotifBody: (cat: string, spent: string, planned: string) => string;
+  goalReachedToggleLabel: string;
+  goalReachedNotifTitle: string;
+  goalReachedNotifBody: (name: string) => string;
+  goalNearToggleLabel: string;
+  goalNearNotifTitle: string;
+  goalNearNotifBody: (name: string, pct: number) => string;
+
+  debtAddedToggleLabel: string;
+  debtPaidToggleLabel: string;
+  debtReminderToggleLabel: string;
+  debtsPendingNote: string;
+
   dailyReminderToggleLabel: string;
-  dailyReminderToggleDesc: string;
   dailyReminderTimeLabel: string;
   dailyReminderNotifTitle: string;
   dailyReminderNotifBody: string;
   weeklySummaryToggleLabel: string;
-  weeklySummaryToggleDesc: string;
   weeklySummaryNotifTitle: string;
-  weeklySummaryNotifBody: (income: string, expense: string, net: string) => string;
+  weeklySummaryNotifBody: (expense: string, income: string) => string;
+  monthlySummaryToggleLabel: string;
+  monthlySummaryNotifTitle: string;
+  monthlySummaryNotifBody: (expense: string, income: string) => string;
   scheduledNote: string;
+
+  pinChangedToggleLabel: string;
+  pinChangedNotifTitle: string;
+  pinChangedNotifBody: string;
+  newDeviceToggleLabel: string;
+  newDevicePendingNote: string;
+
   copyTokenBtn: string;
   tokenCopiedToast: string;
   tokenSwMissingToast: string;
@@ -87,7 +120,7 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
   'ar-ma': {
     promptTitle: 'السماح بالإشعارات؟',
     promptDesc:
-      'فعّل إشعارات Firebase باش توصلك التنبيهات اللي تختارها أنت (مصاريف، دخل، ميزانية، تذكير يومي وملخص أسبوعي).',
+      'فعّل إشعارات Firebase باش توصلك التنبيهات اللي تختارها داخل التطبيق وفـ الهاتف.',
     promptAllowBtn: 'السماح بالإشعارات',
     promptLaterBtn: 'لاحقاً',
     promptBlockedToast: 'الإشعارات مسدودة من إعدادات المتصفح. فعّلها من القفل الفوق.',
@@ -95,38 +128,74 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
     promptUnsupportedToast: 'المتصفح ما كيدعمش الإشعارات الخارجية — غادي تبان داخل التطبيق.',
     testBtn: 'تجربة الإشعار دابا',
     testTitle: 'برنامجي المالي',
-    testBody: 'إشعارات Firebase خدامة مزيان! تقدر تختار من لتحت شنو يوصلك بالضبط.',
+    testBody: 'إشعارات Firebase خدامة مزيان! اختار من لتحت التنبيهات اللي بغيتي توصلك.',
     testSentToast: 'تم إرسال إشعار تجريبي — شوف الفوق فالشاشة',
     blockedNote: 'إشعارات المتصفح محظورة. باش توصل لفوق الشاشة، سمح بيها من إعدادات المتصفح.',
-    notificationsSubtitleSimple: 'اختار التنبيهات ديال Firebase اللي بغيتي توصلك، وطفي أو شعل كل واحد بوحدو.',
-    newExpenseToggleLabel: 'إشعار ملي نزيد مصروف جديد',
-    newExpenseToggleDesc: 'كيوصلك إشعار مباشر بتفاصيل المصروف اللي سجلتي.',
+    notificationsSubtitleSimple:
+      'كل تنبيه عندو زر ديالو بوحدو — كيبان داخل التطبيق + Push Notification فالهاتف.',
+
+    groupTransactions: 'المصاريف والدخل',
+    groupBudgetGoals: 'الميزانية والأهداف',
+    groupDebts: 'الديون',
+    groupSchedules: 'التذكيرات والملخصات',
+    groupSecurity: 'الأمان',
+
+    newExpenseToggleLabel: 'ملي نزيد مصروف جديد',
     newExpenseNotifTitle: 'مصروف جديد تسجّل',
-    newIncomeToggleLabel: 'إشعار ملي نزيد دخل جديد',
-    newIncomeToggleDesc: 'كيوصلك إشعار مباشر ملي تسجل أي دخل أو دفعة جديدة.',
+    newIncomeToggleLabel: 'ملي نزيد دخل جديد',
     newIncomeNotifTitle: 'دخل جديد تسجّل',
-    budgetNearToggleLabel: 'إشعار ملي نقرب نوصل للميزانية',
-    budgetNearToggleDesc: 'كينبهك ملي توصل 80% من ميزانية أي فئة فهاد الشهر.',
-    budgetNearNotifTitle: 'قربتي توصل لحد الميزانية',
+    deleteEntryToggleLabel: 'ملي نمسح مصروف ولا دخل',
+    deleteExpenseNotifTitle: 'تم مسح مصروف',
+    deleteIncomeNotifTitle: 'تم مسح دخل',
+    editEntryToggleLabel: 'ملي نعدل مصروف ولا دخل',
+    editExpenseNotifTitle: 'تم تعديل مصروف',
+    largeExpenseToggleLabel: 'ملي نصرف مبلغ كبير',
+    largeExpenseThresholdLabel: 'المبلغ الأدنى للتنبيه',
+    largeExpenseNotifTitle: 'مصروف كبير',
+    largeExpenseNotifBody: (title, amount, threshold) =>
+      `${title}: صرفتي ${amount} (كثر من ${threshold}).`,
+
+    budgetNearToggleLabel: 'ملي نقرب نوصل لـ 80% ديال الميزانية',
+    budgetNearNotifTitle: 'قربتي توصل لـ 80% من الميزانية',
     budgetNearNotifBody: (cat, pct, spent, planned) =>
-      `${cat}: وصلتي لـ ${pct}% (${spent} من ${planned}). رد البال باش ما تفوتهاش.`,
-    budgetExceededToggleLabel: 'إشعار ملي نفوت الميزانية',
-    budgetExceededToggleDesc: 'كينبهك مباشرة إلا فاتت مصاريف شي فئة الحد المخصص ليها.',
+      `${cat}: وصلتي لـ ${pct}% (${spent} من ${planned}).`,
+    budgetExceededToggleLabel: 'ملي نفوت الميزانية',
     budgetExceededNotifTitle: 'فتي حد الميزانية',
     budgetExceededNotifBody: (cat, spent, planned) =>
-      `${cat}: صرفتي ${spent} وفُتي الميزانية المحددة (${planned}).`,
-    dailyReminderToggleLabel: 'تذكير يومي في الليل باش نسجل المصاريف ديالي',
-    dailyReminderToggleDesc: 'تذكير كل ليلة فـ الوقت اللي تختار باش ما تنسا حتى مصروف.',
+      `${cat}: صرفتي ${spent} وفُتي ${planned}.`,
+    goalReachedToggleLabel: 'ملي نوصل للهدف ديال الادخار',
+    goalReachedNotifTitle: 'مبروك! وصلتي للهدف',
+    goalReachedNotifBody: (name) => `كمّلتي تحدي الادخار: ${name}.`,
+    goalNearToggleLabel: 'ملي نقرب نوصل للهدف ديال الادخار',
+    goalNearNotifTitle: 'قربتي توصل للهدف',
+    goalNearNotifBody: (name, pct) => `تحدي ${name}: وصلتي لـ ${pct}%.`,
+
+    debtAddedToggleLabel: 'ملي نزيد دين جديد',
+    debtPaidToggleLabel: 'ملي نخلص دين',
+    debtReminderToggleLabel: 'ملي يجي وقت تذكير الدين',
+    debtsPendingNote: 'الإعدادات محفوظة — التنبيهات ديال الديون غادي تفعل أوتوماتيك ملي تزاد صفحة الديون.',
+
+    dailyReminderToggleLabel: 'تذكير يومي في الليل باش نسجل المصاريف',
     dailyReminderTimeLabel: 'وقت التذكير اليومي',
     dailyReminderNotifTitle: 'تذكير يومي',
     dailyReminderNotifBody: 'ما تنساش تسجل مصاريف اليوم قبل ما تنعس.',
-    weeklySummaryToggleLabel: 'ملخص أسبوعي',
-    weeklySummaryToggleDesc: 'ملخص أسبوعي للدخل والمصاريف والصافي ديال الأسبوع.',
-    weeklySummaryNotifTitle: 'الملخص الأسبوعي ديالك',
-    weeklySummaryNotifBody: (income, expense, net) =>
-      `الدخل: ${income} | المصاريف: ${expense} | الصافي: ${net}.`,
+    weeklySummaryToggleLabel: 'ملخص أسبوعي — شحال صرفت هاد الأسبوع',
+    weeklySummaryNotifTitle: 'الملخص الأسبوعي',
+    weeklySummaryNotifBody: (expense, income) =>
+      `صرفتي هاد الأسبوع: ${expense} | الدخل: ${income}.`,
+    monthlySummaryToggleLabel: 'ملخص شهري — شحال صرفت هاد الشهر',
+    monthlySummaryNotifTitle: 'الملخص الشهري',
+    monthlySummaryNotifBody: (expense, income) =>
+      `صرفتي هاد الشهر: ${expense} | الدخل: ${income}.`,
     scheduledNote:
-      'ملاحظة: التذكير اليومي والملخص الأسبوعي كيتبعثو ملي يكون التطبيق محلول أو فالمتصفح.',
+      'ملاحظة: التذكير اليومي والملخصات كتخدم ملي يكون التطبيق محلول فالمتصفح.',
+
+    pinChangedToggleLabel: 'ملي نبدل الكود ديالي (PIN)',
+    pinChangedNotifTitle: 'تم تغيير رمز PIN',
+    pinChangedNotifBody: 'تبدّل الكود ديال الأمان بنجاح. يلا ما كنتيش أنت، بدّلو فوراً.',
+    newDeviceToggleLabel: 'ملي ندخل من جهاز جديد',
+    newDevicePendingNote: 'الإعداد محفوظ — هاد التنبيه كيحتاج ربط حساب سحابي بين الأجهزة.',
+
     copyTokenBtn: 'نسخ رمز Firebase (FCM)',
     tokenCopiedToast: 'تم نسخ رمز الإشعارات بنجاح — لصقو فـ Firebase Console',
     tokenSwMissingToast: 'افتح رابط التطبيق المنشور (HTTPS) باش يتفعل رمز الإشعارات',
@@ -158,7 +227,7 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
   ar: {
     promptTitle: 'السماح بالإشعارات؟',
     promptDesc:
-      'فعّل إشعارات Firebase لتصلك التنبيهات التي تختارها (المصاريف، الدخل، الميزانية، التذكير اليومي، والملخص الأسبوعي).',
+      'فعّل إشعارات Firebase لتصلك التنبيهات التي تختارها داخل التطبيق وعلى الهاتف.',
     promptAllowBtn: 'السماح بالإشعارات',
     promptLaterBtn: 'لاحقاً',
     promptBlockedToast: 'تم حظر الإشعارات في المتصفح. يرجى تفعيلها من إعدادات الموقع.',
@@ -166,38 +235,74 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
     promptUnsupportedToast: 'المتصفح لا يدعم الإشعارات الخارجية — ستظهر داخل التطبيق فقط.',
     testBtn: 'تجربة الإشعار الآن',
     testTitle: 'برنامجي المالي',
-    testBody: 'إشعارات Firebase تعمل بنجاح! يمكنك اختيار التنبيهات التي تريدها من الأسفل.',
+    testBody: 'إشعارات Firebase تعمل بنجاح! اختر التنبيهات المطلوبة من الأسفل.',
     testSentToast: 'تم إرسال إشعار تجريبي — تحقق من أعلى الشاشة',
     blockedNote: 'إشعارات المتصفح محظورة حالياً. اسمح بها من إعدادات المتصفح لتظهر في أعلى الشاشة.',
-    notificationsSubtitleSimple: 'اختر تنبيهات Firebase التي تريد استلامها، وشغّل أو أوقف كل واحد منها بشكل مستقل.',
-    newExpenseToggleLabel: 'إشعار عند إضافة مصروف جديد',
-    newExpenseToggleDesc: 'يصلك إشعار مباشر بتفاصيل المصروف الجديد.',
+    notificationsSubtitleSimple:
+      'لكل تنبيه زر خاص به — يظهر داخل التطبيق + إشعار Push على الهاتف.',
+
+    groupTransactions: 'المصاريف والدخل',
+    groupBudgetGoals: 'الميزانية والأهداف',
+    groupDebts: 'الديون',
+    groupSchedules: 'التذكيرات والملخصات',
+    groupSecurity: 'الأمان',
+
+    newExpenseToggleLabel: 'عند إضافة مصروف جديد',
     newExpenseNotifTitle: 'تم تسجيل مصروف جديد',
-    newIncomeToggleLabel: 'إشعار عند إضافة دخل جديد',
-    newIncomeToggleDesc: 'يصلك إشعار مباشر عند تسجيل أي دخل جديد.',
+    newIncomeToggleLabel: 'عند إضافة دخل جديد',
     newIncomeNotifTitle: 'تم تسجيل دخل جديد',
-    budgetNearToggleLabel: 'إشعار عند الاقتراب من حد الميزانية',
-    budgetNearToggleDesc: 'ينبهك عند الوصول إلى 80% من ميزانية أي فئة هذا الشهر.',
-    budgetNearNotifTitle: 'اقتربت من حد الميزانية',
+    deleteEntryToggleLabel: 'عند حذف مصروف أو دخل',
+    deleteExpenseNotifTitle: 'تم حذف مصروف',
+    deleteIncomeNotifTitle: 'تم حذف دخل',
+    editEntryToggleLabel: 'عند تعديل مصروف أو دخل',
+    editExpenseNotifTitle: 'تم تعديل مصروف',
+    largeExpenseToggleLabel: 'عند صرف مبلغ كبير',
+    largeExpenseThresholdLabel: 'الحد الأدنى للمصروف الكبير',
+    largeExpenseNotifTitle: 'مصروف كبير',
+    largeExpenseNotifBody: (title, amount, threshold) =>
+      `${title}: أنفقت ${amount} (أكثر من ${threshold}).`,
+
+    budgetNearToggleLabel: 'عند الاقتراب من 80% من الميزانية',
+    budgetNearNotifTitle: 'اقتربت من 80% من الميزانية',
     budgetNearNotifBody: (cat, pct, spent, planned) =>
-      `${cat}: وصلت إلى ${pct}% (${spent} من ${planned}). انتبه لعدم تجاوز الميزانية.`,
-    budgetExceededToggleLabel: 'إشعار عند تجاوز الميزانية',
-    budgetExceededToggleDesc: 'ينبهك فوراً إذا تجاوزت مصاريف أي فئة الميزانية المحددة.',
+      `${cat}: وصلت إلى ${pct}% (${spent} من ${planned}).`,
+    budgetExceededToggleLabel: 'عند تجاوز الميزانية',
     budgetExceededNotifTitle: 'تم تجاوز حد الميزانية',
     budgetExceededNotifBody: (cat, spent, planned) =>
-      `${cat}: أنفقت ${spent} وتجاوزت الميزانية المحددة (${planned}).`,
+      `${cat}: أنفقت ${spent} وتجاوزت ${planned}.`,
+    goalReachedToggleLabel: 'عند الوصول إلى هدف الادخار',
+    goalReachedNotifTitle: 'مبروك! حققت هدفك',
+    goalReachedNotifBody: (name) => `أكملت تحدي الادخار: ${name}.`,
+    goalNearToggleLabel: 'عند الاقتراب من هدف الادخار',
+    goalNearNotifTitle: 'اقتربت من هدف الادخار',
+    goalNearNotifBody: (name, pct) => `تحدي ${name}: وصلت إلى ${pct}%.`,
+
+    debtAddedToggleLabel: 'عند إضافة دين جديد',
+    debtPaidToggleLabel: 'عند سداد دين',
+    debtReminderToggleLabel: 'عند حلول وقت تذكير الدين',
+    debtsPendingNote: 'الإعدادات محفوظة — ستعمل تنبيهات الديون تلقائياً عند إضافة قسم الديون.',
+
     dailyReminderToggleLabel: 'تذكير يومي في الليل لتسجيل المصاريف',
-    dailyReminderToggleDesc: 'تذكير يومي في الوقت الذي تختاره لتسجيل مصاريف يومك.',
     dailyReminderTimeLabel: 'وقت التذكير اليومي',
     dailyReminderNotifTitle: 'تذكير يومي',
     dailyReminderNotifBody: 'لا تنسَ تسجيل مصاريف اليوم قبل النوم.',
-    weeklySummaryToggleLabel: 'ملخص أسبوعي',
-    weeklySummaryToggleDesc: 'ملخص أسبوعي للدخل والمصاريف والصافي لهذا الأسبوع.',
+    weeklySummaryToggleLabel: 'ملخص أسبوعي — كم أنفقت هذا الأسبوع',
     weeklySummaryNotifTitle: 'الملخص الأسبوعي',
-    weeklySummaryNotifBody: (income, expense, net) =>
-      `الدخل: ${income} | المصاريف: ${expense} | الصافي: ${net}.`,
+    weeklySummaryNotifBody: (expense, income) =>
+      `المصاريف هذا الأسبوع: ${expense} | الدخل: ${income}.`,
+    monthlySummaryToggleLabel: 'ملخص شهري — كم أنفقت هذا الشهر',
+    monthlySummaryNotifTitle: 'الملخص الشهري',
+    monthlySummaryNotifBody: (expense, income) =>
+      `المصاريف هذا الشهر: ${expense} | الدخل: ${income}.`,
     scheduledNote:
-      'ملاحظة: يتم إرسال التذكير اليومي والملخص الأسبوعي عندما يكون التطبيق مفتوحاً في المتصفح.',
+      'ملاحظة: التذكير اليومي والملخصات تعمل عندما يكون التطبيق مفتوحاً في المتصفح.',
+
+    pinChangedToggleLabel: 'عند تغيير الرمز السري (PIN)',
+    pinChangedNotifTitle: 'تم تغيير رمز PIN',
+    pinChangedNotifBody: 'تم تحديث رمز الأمان بنجاح.',
+    newDeviceToggleLabel: 'عند تسجيل الدخول من جهاز جديد',
+    newDevicePendingNote: 'الإعداد محفوظ — يتطلب هذا التنبيه حساباً سحابياً للمزامنة بين الأجهزة.',
+
     copyTokenBtn: 'نسخ رمز Firebase (FCM)',
     tokenCopiedToast: 'تم نسخ رمز الإشعارات بنجاح — الصقه في Firebase Console',
     tokenSwMissingToast: 'افتح رابط التطبيق المنشور (HTTPS) لتفعيل رمز الإشعارات',
@@ -229,7 +334,7 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
   fr: {
     promptTitle: 'Autoriser les notifications ?',
     promptDesc:
-      'Activez les notifications Firebase pour recevoir les alertes de votre choix (dépenses, revenus, budget, rappel quotidien, résumé hebdomadaire).',
+      'Activez les notifications Firebase pour recevoir vos alertes dans l’app et sur le téléphone.',
     promptAllowBtn: 'Autoriser',
     promptLaterBtn: 'Plus tard',
     promptBlockedToast: 'Notifications bloquées dans le navigateur. Autorisez-les dans les paramètres.',
@@ -240,35 +345,71 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
     testBody: 'Les notifications Firebase fonctionnent ! Choisissez vos alertes ci-dessous.',
     testSentToast: 'Notification de test envoyée',
     blockedNote: 'Les notifications sont bloquées par le navigateur. Autorisez-les dans les réglages du site.',
-    notificationsSubtitleSimple: 'Activez ou désactivez chaque alerte Firebase indépendamment.',
-    newExpenseToggleLabel: 'Notification lors d’une nouvelle dépense',
-    newExpenseToggleDesc: 'Envoie une alerte avec les détails de la nouvelle dépense.',
+    notificationsSubtitleSimple:
+      'Chaque alerte possède son propre bouton — affichage dans l’app + Push.',
+
+    groupTransactions: 'Dépenses et revenus',
+    groupBudgetGoals: 'Budget et objectifs',
+    groupDebts: 'Dettes',
+    groupSchedules: 'Rappels et résumés',
+    groupSecurity: 'Sécurité',
+
+    newExpenseToggleLabel: 'Quand j’ajoute une dépense',
     newExpenseNotifTitle: 'Nouvelle dépense enregistrée',
-    newIncomeToggleLabel: 'Notification lors d’un nouveau revenu',
-    newIncomeToggleDesc: 'Envoie une alerte dès qu’un nouveau revenu est enregistré.',
+    newIncomeToggleLabel: 'Quand j’ajoute un revenu',
     newIncomeNotifTitle: 'Nouveau revenu enregistré',
-    budgetNearToggleLabel: 'Alerte à l’approche du budget',
-    budgetNearToggleDesc: 'Prévient lorsque vous atteignez 80 % du budget d’une catégorie.',
-    budgetNearNotifTitle: 'Budget presque atteint',
+    deleteEntryToggleLabel: 'Quand je supprime une dépense ou un revenu',
+    deleteExpenseNotifTitle: 'Dépense supprimée',
+    deleteIncomeNotifTitle: 'Revenu supprimé',
+    editEntryToggleLabel: 'Quand je modifie une dépense ou un revenu',
+    editExpenseNotifTitle: 'Dépense modifiée',
+    largeExpenseToggleLabel: 'Lors d’une dépense importante',
+    largeExpenseThresholdLabel: 'Seuil de dépense importante',
+    largeExpenseNotifTitle: 'Dépense importante',
+    largeExpenseNotifBody: (title, amount, threshold) =>
+      `${title} : ${amount} dépensés (au-dessus de ${threshold}).`,
+
+    budgetNearToggleLabel: 'À 80 % du budget',
+    budgetNearNotifTitle: '80 % du budget atteints',
     budgetNearNotifBody: (cat, pct, spent, planned) =>
-      `${cat} : ${pct} % utilisés (${spent} sur ${planned}).`,
-    budgetExceededToggleLabel: 'Alerte en cas de dépassement du budget',
-    budgetExceededToggleDesc: 'Prévient immédiatement si une catégorie dépasse son budget.',
+      `${cat} : ${pct} % (${spent} sur ${planned}).`,
+    budgetExceededToggleLabel: 'Quand je dépasse le budget',
     budgetExceededNotifTitle: 'Budget dépassé',
     budgetExceededNotifBody: (cat, spent, planned) =>
-      `${cat} : ${spent} dépensés sur un budget de ${planned}.`,
-    dailyReminderToggleLabel: 'Rappel quotidien le soir pour noter mes dépenses',
-    dailyReminderToggleDesc: 'Un rappel chaque soir à l’heure choisie pour ne rien oublier.',
+      `${cat} : ${spent} dépensés sur ${planned}.`,
+    goalReachedToggleLabel: 'Quand j’atteins un objectif d’épargne',
+    goalReachedNotifTitle: 'Objectif atteint !',
+    goalReachedNotifBody: (name) => `Défi d’épargne terminé : ${name}.`,
+    goalNearToggleLabel: 'À l’approche d’un objectif d’épargne',
+    goalNearNotifTitle: 'Objectif presque atteint',
+    goalNearNotifBody: (name, pct) => `Défi ${name} : ${pct} %.`,
+
+    debtAddedToggleLabel: 'Quand j’ajoute une dette',
+    debtPaidToggleLabel: 'Quand je rembourse une dette',
+    debtReminderToggleLabel: 'À l’heure du rappel de dette',
+    debtsPendingNote: 'Préférences enregistrées — actives dès l’ajout du module des dettes.',
+
+    dailyReminderToggleLabel: 'Rappel quotidien le soir pour noter les dépenses',
     dailyReminderTimeLabel: 'Heure du rappel quotidien',
     dailyReminderNotifTitle: 'Rappel quotidien',
-    dailyReminderNotifBody: 'Pensez à enregistrer vos dépenses du jour avant de dormir.',
-    weeklySummaryToggleLabel: 'Résumé hebdomadaire',
-    weeklySummaryToggleDesc: 'Récapitulatif des revenus, dépenses et solde de la semaine.',
-    weeklySummaryNotifTitle: 'Votre résumé hebdomadaire',
-    weeklySummaryNotifBody: (income, expense, net) =>
-      `Revenus : ${income} | Dépenses : ${expense} | Net : ${net}.`,
+    dailyReminderNotifBody: 'Pensez à enregistrer vos dépenses du jour.',
+    weeklySummaryToggleLabel: 'Résumé hebdomadaire — dépenses de la semaine',
+    weeklySummaryNotifTitle: 'Résumé hebdomadaire',
+    weeklySummaryNotifBody: (expense, income) =>
+      `Dépenses : ${expense} | Revenus : ${income}.`,
+    monthlySummaryToggleLabel: 'Résumé mensuel — dépenses du mois',
+    monthlySummaryNotifTitle: 'Résumé mensuel',
+    monthlySummaryNotifBody: (expense, income) =>
+      `Dépenses : ${expense} | Revenus : ${income}.`,
     scheduledNote:
-      'Note : le rappel quotidien et le résumé hebdomadaire s’affichent lorsque l’app est ouverte dans le navigateur.',
+      'Note : les rappels et résumés s’affichent lorsque l’app est ouverte dans le navigateur.',
+
+    pinChangedToggleLabel: 'Quand je change mon code PIN',
+    pinChangedNotifTitle: 'Code PIN modifié',
+    pinChangedNotifBody: 'Votre code de sécurité a été mis à jour.',
+    newDeviceToggleLabel: 'Connexion depuis un nouvel appareil',
+    newDevicePendingNote: 'Préférence enregistrée — nécessite un compte cloud multi-appareils.',
+
     copyTokenBtn: 'Copier le jeton Firebase (FCM)',
     tokenCopiedToast: 'Jeton FCM copié — collez-le dans Firebase Console',
     tokenSwMissingToast: 'Ouvrez l’URL publiée (HTTPS) pour activer le jeton FCM',
@@ -300,7 +441,7 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
   en: {
     promptTitle: 'Allow notifications?',
     promptDesc:
-      'Enable Firebase notifications to receive the alerts you choose (expenses, income, budget, daily reminder, weekly summary).',
+      'Enable Firebase notifications to receive your chosen alerts in-app and on your phone.',
     promptAllowBtn: 'Allow notifications',
     promptLaterBtn: 'Later',
     promptBlockedToast: 'Notifications are blocked in your browser. Enable them in site settings.',
@@ -308,38 +449,74 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
     promptUnsupportedToast: 'Browser notifications unsupported — showing in-app alerts instead.',
     testBtn: 'Test notification now',
     testTitle: 'My Financial Plan',
-    testBody: 'Firebase notifications work! Pick exactly which alerts you want below.',
+    testBody: 'Firebase notifications work! Choose your alerts below.',
     testSentToast: 'Test notification sent',
     blockedNote: 'Browser notifications are currently blocked. Allow them in your browser settings.',
-    notificationsSubtitleSimple: 'Choose which Firebase alerts you want to receive and toggle each independently.',
-    newExpenseToggleLabel: 'Notify when adding a new expense',
-    newExpenseToggleDesc: 'Sends a push alert with your new expense details.',
+    notificationsSubtitleSimple:
+      'Every alert has its own switch — shown in-app + Push Notification.',
+
+    groupTransactions: 'Expenses & Income',
+    groupBudgetGoals: 'Budget & Savings Goals',
+    groupDebts: 'Debts',
+    groupSchedules: 'Reminders & Summaries',
+    groupSecurity: 'Security',
+
+    newExpenseToggleLabel: 'When adding a new expense',
     newExpenseNotifTitle: 'New expense added',
-    newIncomeToggleLabel: 'Notify when adding new income',
-    newIncomeToggleDesc: 'Sends a push alert whenever you log new income.',
+    newIncomeToggleLabel: 'When adding new income',
     newIncomeNotifTitle: 'New income added',
-    budgetNearToggleLabel: 'Notify when nearing budget limit',
-    budgetNearToggleDesc: 'Alerts you when a category reaches 80% of its monthly budget.',
-    budgetNearNotifTitle: 'Approaching budget limit',
+    deleteEntryToggleLabel: 'When deleting an expense or income',
+    deleteExpenseNotifTitle: 'Expense deleted',
+    deleteIncomeNotifTitle: 'Income deleted',
+    editEntryToggleLabel: 'When editing an expense or income',
+    editExpenseNotifTitle: 'Expense updated',
+    largeExpenseToggleLabel: 'On a large expense',
+    largeExpenseThresholdLabel: 'Large expense threshold',
+    largeExpenseNotifTitle: 'Large expense alert',
+    largeExpenseNotifBody: (title, amount, threshold) =>
+      `${title}: ${amount} spent (above ${threshold}).`,
+
+    budgetNearToggleLabel: 'When reaching 80% of budget',
+    budgetNearNotifTitle: '80% of budget reached',
     budgetNearNotifBody: (cat, pct, spent, planned) =>
-      `${cat}: ${pct}% used (${spent} of ${planned}).`,
-    budgetExceededToggleLabel: 'Notify when exceeding budget',
-    budgetExceededToggleDesc: 'Alerts you right away if a category goes over budget.',
+      `${cat}: ${pct}% (${spent} of ${planned}).`,
+    budgetExceededToggleLabel: 'When exceeding budget',
     budgetExceededNotifTitle: 'Budget exceeded',
     budgetExceededNotifBody: (cat, spent, planned) =>
-      `${cat}: spent ${spent} over your ${planned} budget.`,
+      `${cat}: ${spent} spent over ${planned}.`,
+    goalReachedToggleLabel: 'When reaching a savings goal',
+    goalReachedNotifTitle: 'Goal reached!',
+    goalReachedNotifBody: (name) => `Savings challenge completed: ${name}.`,
+    goalNearToggleLabel: 'When nearing a savings goal',
+    goalNearNotifTitle: 'Almost at your savings goal',
+    goalNearNotifBody: (name, pct) => `${name}: ${pct}% reached.`,
+
+    debtAddedToggleLabel: 'When adding a new debt',
+    debtPaidToggleLabel: 'When paying off a debt',
+    debtReminderToggleLabel: 'When a debt reminder is due',
+    debtsPendingNote: 'Saved — debt alerts activate once a debts section is added.',
+
     dailyReminderToggleLabel: 'Daily evening reminder to log expenses',
-    dailyReminderToggleDesc: 'Reminds you every evening at your chosen time.',
     dailyReminderTimeLabel: 'Daily reminder time',
     dailyReminderNotifTitle: 'Daily reminder',
-    dailyReminderNotifBody: 'Don’t forget to log today’s expenses before sleep.',
-    weeklySummaryToggleLabel: 'Weekly summary',
-    weeklySummaryToggleDesc: 'Weekly recap of your income, expenses, and net savings.',
-    weeklySummaryNotifTitle: 'Your weekly summary',
-    weeklySummaryNotifBody: (income, expense, net) =>
-      `Income: ${income} | Expenses: ${expense} | Net: ${net}.`,
+    dailyReminderNotifBody: 'Don’t forget to log today’s expenses.',
+    weeklySummaryToggleLabel: 'Weekly summary — spent this week',
+    weeklySummaryNotifTitle: 'Weekly summary',
+    weeklySummaryNotifBody: (expense, income) =>
+      `Spent: ${expense} | Income: ${income}.`,
+    monthlySummaryToggleLabel: 'Monthly summary — spent this month',
+    monthlySummaryNotifTitle: 'Monthly summary',
+    monthlySummaryNotifBody: (expense, income) =>
+      `Spent: ${expense} | Income: ${income}.`,
     scheduledNote:
-      'Note: daily reminders and weekly summaries trigger while the app is open in your browser.',
+      'Note: daily reminders and summaries trigger while the app is open in your browser.',
+
+    pinChangedToggleLabel: 'When changing my PIN code',
+    pinChangedNotifTitle: 'PIN code changed',
+    pinChangedNotifBody: 'Your security PIN was updated.',
+    newDeviceToggleLabel: 'When signing in from a new device',
+    newDevicePendingNote: 'Saved — requires a cloud account across devices.',
+
     copyTokenBtn: 'Copy Firebase token (FCM)',
     tokenCopiedToast: 'FCM token copied — paste it in Firebase Console',
     tokenSwMissingToast: 'Open the published HTTPS URL to activate the FCM token',
@@ -371,7 +548,7 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
   es: {
     promptTitle: '¿Permitir notificaciones?',
     promptDesc:
-      'Activa las notificaciones de Firebase para recibir las alertas que elijas (gastos, ingresos, presupuesto, recordatorio diario, resumen semanal).',
+      'Activa las notificaciones de Firebase para recibir tus alertas en la app y en el teléfono.',
     promptAllowBtn: 'Permitir',
     promptLaterBtn: 'Más tarde',
     promptBlockedToast: 'Notificaciones bloqueadas en el navegador. Actívalas en ajustes del sitio.',
@@ -379,38 +556,74 @@ export const PUSH_STRINGS: Record<AppLanguage, PushLocaleStrings> = {
     promptUnsupportedToast: 'El navegador no admite alertas externas; se mostrarán dentro de la app.',
     testBtn: 'Probar notificación ahora',
     testTitle: 'Mi Programa Financiero',
-    testBody: '¡Firebase funciona! Elige abajo las alertas que quieres recibir.',
+    testBody: '¡Firebase funciona! Elige tus alertas abajo.',
     testSentToast: 'Notificación de prueba enviada',
     blockedNote: 'Las notificaciones están bloqueadas. Permítelas en los ajustes del navegador.',
-    notificationsSubtitleSimple: 'Elige qué alertas de Firebase quieres recibir y activa cada una por separado.',
-    newExpenseToggleLabel: 'Notificar al añadir un nuevo gasto',
-    newExpenseToggleDesc: 'Envía una alerta push con los detalles del gasto.',
+    notificationsSubtitleSimple:
+      'Cada alerta tiene su propio botón — dentro de la app + Push.',
+
+    groupTransactions: 'Gastos e ingresos',
+    groupBudgetGoals: 'Presupuesto y objetivos',
+    groupDebts: 'Deudas',
+    groupSchedules: 'Recordatorios y resúmenes',
+    groupSecurity: 'Seguridad',
+
+    newExpenseToggleLabel: 'Al añadir un nuevo gasto',
     newExpenseNotifTitle: 'Nuevo gasto registrado',
-    newIncomeToggleLabel: 'Notificar al añadir un nuevo ingreso',
-    newIncomeToggleDesc: 'Envía una alerta push cuando registras un ingreso.',
+    newIncomeToggleLabel: 'Al añadir un nuevo ingreso',
     newIncomeNotifTitle: 'Nuevo ingreso registrado',
-    budgetNearToggleLabel: 'Notificar al acercarme al presupuesto',
-    budgetNearToggleDesc: 'Avisa cuando una categoría alcanza el 80 % de su presupuesto.',
-    budgetNearNotifTitle: 'Cerca del límite del presupuesto',
+    deleteEntryToggleLabel: 'Al eliminar un gasto o ingreso',
+    deleteExpenseNotifTitle: 'Gasto eliminado',
+    deleteIncomeNotifTitle: 'Ingreso eliminado',
+    editEntryToggleLabel: 'Al editar un gasto o ingreso',
+    editExpenseNotifTitle: 'Gasto actualizado',
+    largeExpenseToggleLabel: 'Al registrar un gasto grande',
+    largeExpenseThresholdLabel: 'Límite de gasto grande',
+    largeExpenseNotifTitle: 'Gasto grande',
+    largeExpenseNotifBody: (title, amount, threshold) =>
+      `${title}: ${amount} gastados (más de ${threshold}).`,
+
+    budgetNearToggleLabel: 'Al llegar al 80% del presupuesto',
+    budgetNearNotifTitle: '80% del presupuesto alcanzado',
     budgetNearNotifBody: (cat, pct, spent, planned) =>
-      `${cat}: ${pct} % usado (${spent} de ${planned}).`,
-    budgetExceededToggleLabel: 'Notificar al superar el presupuesto',
-    budgetExceededToggleDesc: 'Avisa de inmediato si una categoría supera su presupuesto.',
+      `${cat}: ${pct}% (${spent} de ${planned}).`,
+    budgetExceededToggleLabel: 'Al superar el presupuesto',
     budgetExceededNotifTitle: 'Presupuesto superado',
     budgetExceededNotifBody: (cat, spent, planned) =>
-      `${cat}: gastaste ${spent} sobre un presupuesto de ${planned}.`,
+      `${cat}: ${spent} gastados sobre ${planned}.`,
+    goalReachedToggleLabel: 'Al alcanzar un objetivo de ahorro',
+    goalReachedNotifTitle: '¡Objetivo cumplido!',
+    goalReachedNotifBody: (name) => `Reto de ahorro completado: ${name}.`,
+    goalNearToggleLabel: 'Al acercarme a un objetivo de ahorro',
+    goalNearNotifTitle: 'Cerca de tu objetivo',
+    goalNearNotifBody: (name, pct) => `${name}: ${pct}%.`,
+
+    debtAddedToggleLabel: 'Al añadir una nueva deuda',
+    debtPaidToggleLabel: 'Al pagar una deuda',
+    debtReminderToggleLabel: 'A la hora del recordatorio de deuda',
+    debtsPendingNote: 'Guardado — se activará cuando exista el módulo de deudas.',
+
     dailyReminderToggleLabel: 'Recordatorio diario por la noche para anotar gastos',
-    dailyReminderToggleDesc: 'Te recuerda cada noche a la hora que elijas.',
     dailyReminderTimeLabel: 'Hora del recordatorio diario',
     dailyReminderNotifTitle: 'Recordatorio diario',
-    dailyReminderNotifBody: 'No olvides registrar los gastos de hoy antes de dormir.',
-    weeklySummaryToggleLabel: 'Resumen semanal',
-    weeklySummaryToggleDesc: 'Resumen semanal de ingresos, gastos y saldo neto.',
-    weeklySummaryNotifTitle: 'Tu resumen semanal',
-    weeklySummaryNotifBody: (income, expense, net) =>
-      `Ingresos: ${income} | Gastos: ${expense} | Neto: ${net}.`,
+    dailyReminderNotifBody: 'No olvides registrar los gastos de hoy.',
+    weeklySummaryToggleLabel: 'Resumen semanal — cuánto gasté esta semana',
+    weeklySummaryNotifTitle: 'Resumen semanal',
+    weeklySummaryNotifBody: (expense, income) =>
+      `Gastos: ${expense} | Ingresos: ${income}.`,
+    monthlySummaryToggleLabel: 'Resumen mensual — cuánto gasté este mes',
+    monthlySummaryNotifTitle: 'Resumen mensual',
+    monthlySummaryNotifBody: (expense, income) =>
+      `Gastos: ${expense} | Ingresos: ${income}.`,
     scheduledNote:
-      'Nota: el recordatorio diario y el resumen semanal se envían cuando la app está abierta en el navegador.',
+      'Nota: los recordatorios y resúmenes se envían con la app abierta en el navegador.',
+
+    pinChangedToggleLabel: 'Al cambiar mi código PIN',
+    pinChangedNotifTitle: 'Código PIN cambiado',
+    pinChangedNotifBody: 'Tu PIN de seguridad ha sido actualizado.',
+    newDeviceToggleLabel: 'Al entrar desde un dispositivo nuevo',
+    newDevicePendingNote: 'Guardado — requiere cuenta en la nube entre dispositivos.',
+
     copyTokenBtn: 'Copiar token Firebase (FCM)',
     tokenCopiedToast: 'Token FCM copiado — pégalo en Firebase Console',
     tokenSwMissingToast: 'Abre la URL publicada (HTTPS) para activar el token FCM',
